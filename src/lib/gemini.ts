@@ -64,25 +64,45 @@ export async function generateContent(
   files: UploadedFile[]
 ): Promise<GenerationResult> {
   let optimizedFiles = prepareFilesForApi(files);
+  let clientTruncated = false;
+
+  // اقتطاع تلقائي ذكي للملفات النصية الضخمة جداً (أكثر من 32 ألف حرف للملف) لمنع 413 وضمان سرعة التوليد
+  const MAX_CLIENT_FILE_TEXT = 32000;
+  optimizedFiles = optimizedFiles.map((f) => {
+    const txt = typeof f.textContent === 'string' ? f.textContent : '';
+    if (txt.length > MAX_CLIENT_FILE_TEXT) {
+      clientTruncated = true;
+      return {
+        ...f,
+        base64: '',
+        textContent: txt.slice(0, MAX_CLIENT_FILE_TEXT),
+      };
+    }
+    return f;
+  });
 
   let payloadObj = { settings, outputType, files: optimizedFiles };
   let payloadString = JSON.stringify(payloadObj);
   let payloadBytes = getByteLength(payloadString);
 
-  // إذا تجاوز الحجم 3.5 ميجابايت الفعلي، احذف كل الـ base64 فوراً لمنع الـ 504 والـ 413
-  if (payloadBytes > 3.5 * 1024 * 1024) {
-    optimizedFiles = optimizedFiles.map((f) => ({
-      ...f,
-      base64: '',
-      textContent: (f.textContent as string) || `[محتوى مستند: ${f.name}]`,
-    }));
+  // إذا تجاوز الحجم 3.2 ميجابايت الفعلي، احذف كل الـ base64 واقتطع النص الأساسي تلقائياً لمنع 413 و 504
+  if (payloadBytes > 3.2 * 1024 * 1024) {
+    clientTruncated = true;
+    optimizedFiles = optimizedFiles.map((f) => {
+      const txt = typeof f.textContent === 'string' ? f.textContent : '';
+      return {
+        ...f,
+        base64: '',
+        textContent: txt ? txt.slice(0, 24000) : `[محتوى مستند: ${f.name}]`,
+      };
+    });
     payloadObj = { settings, outputType, files: optimizedFiles };
     payloadString = JSON.stringify(payloadObj);
     payloadBytes = getByteLength(payloadString);
 
     if (payloadBytes > 4.2 * 1024 * 1024) {
       throw new Error(
-        'حجم المحتوى المرفق كبير جداً بالنسبة للخادم. يرجى إزالة بعض الملفات أو لصق النص المطلوب مباشرة.'
+        'حجم الملف المرفق كبير جداً، يُرجى إرفاق الصفحات الأساسية أو لصق نص الدرس المطلوب مباشرة.'
       );
     }
   }
@@ -103,7 +123,7 @@ export async function generateContent(
 
     if (!response.ok) {
       if (response.status === 413) {
-        throw new Error('حجم الملفات المرفقة تجاوز الحد المسموح. يرجى الاكتفاء بالنصوص أو تصغير الملفات.');
+        throw new Error('حجم الملف المرفق كبير جداً، يُرجى إرفاق الصفحات الأساسية أو لصق نص الدرس لضمان سرعة التوليد.');
       }
       if (response.status === 504) {
         throw new Error(
@@ -116,11 +136,23 @@ export async function generateContent(
 
     const data = await response.json();
     const rawHtml = data.contentHtml || data.html || '';
+    const isTruncated = Boolean(clientTruncated || data.truncated);
+    const isAr = settings.contentLanguage !== 'en';
+    const notice =
+      data.notice ||
+      (isTruncated
+        ? (isAr
+            ? 'تم تحليل الجزء الأساسي من الملف لضمان سرعة التوليد'
+            : 'Core content of the file was analyzed to ensure fast generation.')
+        : undefined);
+
     return {
       ...data,
       contentHtml: rawHtml,
       html: rawHtml,
       title: data.title || '',
+      truncated: isTruncated,
+      ...(notice ? { notice } : {}),
     };
   } catch (err: any) {
     clearTimeout(timeoutId);

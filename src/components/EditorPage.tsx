@@ -4,7 +4,7 @@ import {
   Printer, Copy, FileText, FileType2, Save, ArrowRight, ArrowLeft, Check,
   Type, Heading1, Heading2, Heading3, Quote, Undo, Redo, Presentation,
   AlignRight, AlignCenter, AlignLeft, AlignJustify, Package, Cloud,
-  Gamepad2, Brain, Accessibility
+  Gamepad2, Brain, Accessibility, Info, X
 } from 'lucide-react';
 import type { OutputType, LessonSettings, SavedLesson } from '@/types';
 import { OUTPUT_LABELS_AR, OUTPUT_LABELS_EN } from '@/types';
@@ -27,6 +27,7 @@ interface EditorPageProps {
   outputType: OutputType;
   onBack: () => void;
   editingLesson?: SavedLesson | null;
+  notice?: string;
   uiLang: UILang;
   user?: User | null;
   onSignIn?: () => void;
@@ -73,6 +74,7 @@ export default function EditorPage({
   outputType = 'lesson-plan',
   onBack,
   editingLesson,
+  notice,
   uiLang,
   user,
   onSignIn,
@@ -96,6 +98,7 @@ export default function EditorPage({
   const [saved, setSaved] = useState(false);
   const [cloudSaving, setCloudSaving] = useState(false);
   const [cloudSyncMsg, setCloudSyncMsg] = useState<string | null>(null);
+  const [dismissedNotice, setDismissedNotice] = useState(false);
   const [exporting, setExporting] = useState<'word' | null>(null);
   const [currentTitle, setCurrentTitle] = useState(safeTitle);
   const [lessonId] = useState(editingLesson?.id || uid());
@@ -596,6 +599,24 @@ ${manifestResources}  </resources>
           </span>
         </div>
       </div>
+
+      {/* إشعار لطيف عند اقتطاع الملفات الضخمة جداً لضمان سرعة التوليد */}
+      {notice && !dismissedNotice && (
+        <div className="mb-4 px-4 py-2.5 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs sm:text-sm flex items-center justify-between gap-3 no-print">
+          <div className="flex items-center gap-2.5 font-medium">
+            <Info className="w-4 h-4 text-sky-600 shrink-0" />
+            <span>{notice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDismissedNotice(true)}
+            className="text-sky-600 hover:text-sky-900 p-1 rounded-lg hover:bg-sky-100 transition"
+            aria-label={isAr ? 'إغلاق الإشعار' : 'Dismiss notice'}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* حقل العنوان */}
       <input

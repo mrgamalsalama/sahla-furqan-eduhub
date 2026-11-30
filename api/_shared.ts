@@ -255,6 +255,9 @@ function convertContentsToGroqMessages(contents: any): Array<{ role: 'system' | 
   return [{ role: 'user', content: String(contents || '') }];
 }
 
+const GROQ_MAX_PROMPT_CHARS = 12000;
+const PRIMARY_GROQ_MODELS = ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+
 let cachedGroqTextModels: { models: string[]; fetchedAt: number } | null = null;
 const groqModelCooldownUntil = new Map<string, number>();
 
@@ -265,22 +268,22 @@ async function discoverGroqTextModels(groq: Groq): Promise<string[]> {
 
   try {
     const listRes = await groq.models.list();
-    const excludedPattern = /whisper|tts|guard|orpheus|playai|distil-whisper|prompt-guard|safeguard|embed|rerank|vision/i;
+    // Exclude slow thinking/heavy models (qwen/qwen3.8-27b, openai/gpt-oss-120b) and non-chat models
+    const excludedPattern = /whisper|tts|guard|orpheus|playai|distil-whisper|prompt-guard|safeguard|embed|rerank|vision|qwen|gpt-oss-120b/i;
     const allIds = (listRes.data || [])
       .filter((m: any) => m?.id && m?.active !== false && !excludedPattern.test(m.id))
       .map((m: any) => String(m.id));
 
     const priorityPatterns = [
+      /^llama-3\.3-70b-versatile$/i,
+      /^llama-3\.1-8b-instant$/i,
       /llama-3\.3-70b/i,
       /llama-4-maverick/i,
       /llama-4-scout/i,
-      /gpt-oss-120b/i,
-      /qwen/i,
-      /kimi/i,
-      /deepseek/i,
-      /gpt-oss-20b/i,
       /llama-3\.1-8b/i,
       /llama/i,
+      /gpt-oss-20b/i,
+      /kimi/i,
     ];
 
     const scoreModel = (id: string) => {
@@ -291,14 +294,14 @@ async function discoverGroqTextModels(groq: Groq): Promise<string[]> {
     const ranked = Array.from(new Set(allIds)).sort((a, b) => scoreModel(a) - scoreModel(b));
     if (ranked.length > 0) {
       cachedGroqTextModels = { models: ranked, fetchedAt: Date.now() };
-      console.log(`[Dual-Engine / Groq] Discovered active models:`, ranked.slice(0, 6).join(', '));
+      console.log(`[Dual-Engine / Groq] Discovered active fast models:`, ranked.slice(0, 5).join(', '));
       return ranked;
     }
   } catch (err: any) {
     console.warn('[Dual-Engine / Groq] Model discovery failed:', err?.message || err);
   }
 
-  return ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+  return [...PRIMARY_GROQ_MODELS];
 }
 
 function stripModelThinkTags(raw: string): string {
@@ -312,6 +315,27 @@ function hasBinaryMediaParts(contents: any): boolean {
       Boolean(item?.inlineData || item?.fileData) ||
       (Array.isArray(item?.parts) && item.parts.some((p: any) => Boolean(p?.inlineData || p?.fileData)))
   );
+}
+
+function estimateContentsCharLength(contents: any): number {
+  if (typeof contents === 'string') return contents.length;
+  if (Array.isArray(contents)) {
+    let total = 0;
+    for (const item of contents) {
+      if (typeof item === 'string') {
+        total += item.length;
+      } else if (typeof item?.text === 'string') {
+        total += item.text.length;
+      } else if (Array.isArray(item?.parts)) {
+        for (const p of item.parts) {
+          if (typeof p === 'string') total += p.length;
+          else if (typeof p?.text === 'string') total += p.text.length;
+        }
+      }
+    }
+    return total;
+  }
+  return String(contents || '').length;
 }
 
 /**
@@ -428,6 +452,11 @@ export async function callGroqText(
           lastGroqError = retryErr;
         }
       }
+      if (/413|payload too large|request too large|request entity too large|tokens per minute/i.test(msg)) {
+        console.warn(`[Dual-Engine / Groq] Payload exceeded Groq token/size limit (413) on ${modelToUse}. Fast-forwarding immediately to Gemini...`);
+        lastGroqError = err;
+        break;
+      }
       if (/429|rate_limit|quota|model_not_found|decommissioned|404/i.test(msg)) {
         groqModelCooldownUntil.set(modelToUse, Date.now() + 90_000);
       }
@@ -450,9 +479,9 @@ let currentKeyIndex = 0;
 const modelQuotaCooldownUntil = new Map<string, number>();
 
 /**
- * Unified AI Caller with Dual-Engine Architecture:
- * - PRIMARY (Text): Groq ultra-fast inference with dynamic model discovery & 429 cooldown
- * - AUTOMATIC FALLBACK (and PRIMARY for Binary PDFs/Images): Google Gemini with multi-key rotation
+ * Unified AI Caller with Smart Context Routing & Dual-Engine Architecture:
+ * - Short text prompts (<= 12,000 chars): PRIMARY = Groq (llama-3.3-70b-versatile -> llama-3.1-8b-instant), FALLBACK = Gemini
+ * - Long text prompts (> 12,000 chars) & Binary PDFs/Images: PRIMARY = Gemini directly (prevents Groq 413 & wasted wait time)
  */
 export async function callGemini(
   contents: any,
@@ -461,10 +490,18 @@ export async function callGemini(
   const keys = getApiKeys();
   const groqKey = getGroqApiKey();
   const hasBinaryMedia = hasBinaryMediaParts(contents);
+  const promptCharLength = estimateContentsCharLength(contents);
+  const exceedsGroqContext = promptCharLength > GROQ_MAX_PROMPT_CHARS;
   const attemptErrors: string[] = [];
 
-  // 1. PRIMARY ENGINE = GROQ for all text requests (unless binary PDF/image media or preferGemini is set)
-  const useGroqPrimary = Boolean(groqKey) && !hasBinaryMedia && !options?.preferGemini;
+  if (exceedsGroqContext && !hasBinaryMedia) {
+    console.log(
+      `[Dual-Engine / Smart Routing] Prompt length (${promptCharLength} chars > ${GROQ_MAX_PROMPT_CHARS}). Bypassing Groq to prevent 413 and routing directly to Gemini...`
+    );
+  }
+
+  // 1. PRIMARY ENGINE = GROQ ONLY for compact text requests (<= 12,000 chars) without binary media
+  const useGroqPrimary = Boolean(groqKey) && !hasBinaryMedia && !exceedsGroqContext && !options?.preferGemini;
   if (useGroqPrimary) {
     try {
       return await callGroqText(contents, options);
@@ -716,6 +753,16 @@ export function formatApiError(error: any): { status: number; message: string } 
     return {
       status: 503,
       message: 'خدمة الذكاء الاصطناعي تشهد ضغطاً مؤقتاً، يرجى إعادة المحاولة بعد لحظات.',
+    };
+  }
+
+  if (
+    rawMessage.includes('413') ||
+    /payload too large|request entity too large|request too large/i.test(rawMessage)
+  ) {
+    return {
+      status: 413,
+      message: 'حجم الملف المرفق كبير جداً، يُرجى إرفاق الصفحات الأساسية أو لصق نص الدرس المطلوب لضمان سرعة التوليد.',
     };
   }
 
@@ -1971,25 +2018,46 @@ Mandatory: All questions must be strictly aligned with "${videoTitle}" and key c
 
     let prompt = buildBasePrompt(settings, outputType);
     const isAr = settings.contentLanguage === 'ar';
+    let wasTruncated = false;
 
-    // 1. Process files with text content (Word .docx, PowerPoint .pptx, Text .txt, etc.)
+    // Cap giant sourceText if pasted directly
+    if (typeof settings?.sourceText === 'string' && settings.sourceText.length > 28000) {
+      wasTruncated = true;
+    }
+
+    // 1. Process files with text content (Word .docx, PowerPoint .pptx, PDF text, Text .txt, etc.)
     if (Array.isArray(files) && files.length > 0) {
       const textFiles = files.filter((f: any) => f.textContent && f.textContent.trim().length > 0);
       if (textFiles.length > 0) {
         prompt += isAr
-          ? `\n\n📚 مُسْتَنَدَاتٌ وَمَلَفَّاتٌ مَصْدَرِيَّةٌ مُرْفَقَةٌ مِنَ الْمُعَلِّمِ (Word / PowerPoint / PDF / Text):
-قَاعِدَةٌ إِلْزَامِيَّةٌ حَوْلَ الْمَلَفَّاتِ الْمُرْفَقَةِ: هَذِهِ الْمَلَفَّاتُ هِيَ الْمَصْدَرُ الْأَسَاسِيُّ لِلدَّرْسِ أَوْ الِاخْتِبَارِ. اعْتَمِدْ عَلَيْهَا كُلِّيّاً فِي اسْتِخْرَاجِ الْمَفَاهِيمِ وَالْأَمْثِلَةِ وَالْأَسْئِلَةِ وَالتَّطْبِيقَاتِ:\n`
+          ? `\n\n📚 مستندات وملفات مصدرية مرفقة من المعلم (Word / PowerPoint / PDF / Text):
+قاعدة إلزامية حول الملفات المرفقة: هذه الملفات هي المصدر الأساسي للدرس أو الاختبار. اعتمد عليها كلياً في استخراج المفاهيم والأمثلة والأسئلة والتطبيقات:\n`
           : `\n\n📚 ATTACHED SOURCE DOCUMENTS & MATERIALS (Word / PowerPoint / PDF / Text):
 Strict rule: Use the attached content below as the primary reference for this generation:\n`;
+
+        const MAX_PER_FILE_CHARS = 24000;
+        const MAX_TOTAL_FILES_CHARS = 32000;
+        let remainingBudget = MAX_TOTAL_FILES_CHARS;
 
         textFiles.forEach((file: any, idx: number) => {
           const fileTypeLabel = (file.type || 'DOCUMENT').toUpperCase();
           const rawContent = (file.textContent || '').trim();
-          const safeContent =
-            rawContent.length > 25000
-              ? rawContent.slice(0, 25000) + '\n[... تم اعتماد هذا الجزء الرئيسي من المستند لتسريع الإنتاج وتفادي تأخير الخادم ...]'
-              : rawContent;
-          prompt += `\n--- مَلَفٌّ ${idx + 1} [${fileTypeLabel}]: ${file.name} ---\n${safeContent}\n`;
+          const allowedChars = Math.min(MAX_PER_FILE_CHARS, Math.max(0, remainingBudget));
+
+          if (allowedChars <= 0) {
+            wasTruncated = true;
+            return;
+          }
+
+          let safeContent = rawContent;
+          if (rawContent.length > allowedChars) {
+            wasTruncated = true;
+            safeContent =
+              rawContent.slice(0, allowedChars) +
+              '\n[... تم تحليل الجزء الأساسي من الملف لضمان سرعة التوليد ...]';
+          }
+          remainingBudget -= Math.min(rawContent.length, allowedChars);
+          prompt += `\n--- ملف ${idx + 1} [${fileTypeLabel}]: ${file.name} ---\n${safeContent}\n`;
         });
       }
     }
@@ -2006,8 +2074,10 @@ Strict rule: Use the attached content below as the primary reference for this ge
         )
       : [];
 
-    // Prioritize ultra-fast gemini-3.1-flash-lite (MINIMAL thinking) with automatic fallback to gemini-4-hydrogen
-    const geminiOpts = { fast: true };
+    // 3. Smart Context Routing:
+    // If prompt.length > 12,000 chars (e.g., long PDF/Word docs), bypass Groq completely and go straight to Gemini to prevent 413 & save latency
+    const isLargePrompt = prompt.length > GROQ_MAX_PROMPT_CHARS;
+    const geminiOpts = { fast: true, preferGemini: isLargePrompt };
 
     let response;
     if (binaryMediaFiles.length > 0) {
@@ -2024,7 +2094,7 @@ Strict rule: Use the attached content below as the primary reference for this ge
         }
       });
       parts.push({ text: prompt });
-      response = await callGemini(parts, geminiOpts);
+      response = await callGemini(parts, { ...geminiOpts, preferGemini: true });
     } else {
       response = await callGemini(prompt, geminiOpts);
     }
@@ -2068,6 +2138,12 @@ Strict rule: Use the attached content below as the primary reference for this ge
       qtiXml = xmlMatch[1].replace(/^<!\[CDATA\[/i, '').replace(/\]\]>$/i, '').trim();
     }
 
+    const notice = wasTruncated
+      ? (isAr
+          ? 'تم تحليل الجزء الأساسي من الملف لضمان سرعة التوليد'
+          : 'Core content of the file was analyzed to ensure fast generation.')
+      : undefined;
+
     return res.status(200).json({
       contentHtml: fullHtml,
       html: fullHtml,
@@ -2075,6 +2151,8 @@ Strict rule: Use the attached content below as the primary reference for this ge
       qtiXml,
       engine: response.engine,
       model: response.model,
+      truncated: wasTruncated,
+      ...(notice ? { notice } : {}),
     });
   } catch (error: any) {
     console.error('executeGenerate error:', error);

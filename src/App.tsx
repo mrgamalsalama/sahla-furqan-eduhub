@@ -32,6 +32,7 @@ interface EditorState {
   title: string;
   outputType: OutputType;
   editingLesson: SavedLesson | null;
+  notice?: string;
 }
 
 const VIEW_STORAGE_KEY = 'sahlah_furqan_current_view';
@@ -171,6 +172,7 @@ export default function App() {
       title: result.title,
       outputType,
       editingLesson: null,
+      notice: result.notice,
     });
     setView('editor');
   }
@@ -320,6 +322,7 @@ export default function App() {
                 outputType={editorState?.outputType || editorState?.editingLesson?.outputType || 'lesson-plan'}
                 onBack={handleBack}
                 editingLesson={editorState?.editingLesson || null}
+                notice={editorState?.notice}
                 uiLang={uiLang}
                 user={user}
                 onSignIn={() => handleOpenAuthModal('signin')}

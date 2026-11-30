@@ -307,6 +307,8 @@ export interface GenerationResult {
   html?: string;
   title: string;
   qtiXml?: string;
+  truncated?: boolean;
+  notice?: string;
 }
 
 export interface SubjectOption {
