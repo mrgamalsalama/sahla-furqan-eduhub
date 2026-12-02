@@ -268,21 +268,20 @@ async function discoverGroqTextModels(groq: Groq): Promise<string[]> {
 
   try {
     const listRes = await groq.models.list();
-    // Exclude slow thinking/heavy models (qwen/qwen3.8-27b, openai/gpt-oss-120b) and non-chat models
-    const excludedPattern = /whisper|tts|guard|orpheus|playai|distil-whisper|prompt-guard|safeguard|embed|rerank|vision|qwen|gpt-oss-120b/i;
+    // Exclude slow thinking/heavy models (qwen, gpt-oss-120b), Arabic-illiterate small models (gpt-oss-20b), and non-chat models
+    const excludedPattern = /whisper|tts|guard|orpheus|playai|distil-whisper|prompt-guard|safeguard|embed|rerank|vision|qwen|gpt-oss|compound/i;
     const allIds = (listRes.data || [])
       .filter((m: any) => m?.id && m?.active !== false && !excludedPattern.test(m.id))
       .map((m: any) => String(m.id));
 
     const priorityPatterns = [
       /^llama-3\.3-70b-versatile$/i,
-      /^llama-3\.1-8b-instant$/i,
       /llama-3\.3-70b/i,
       /llama-4-maverick/i,
       /llama-4-scout/i,
+      /^llama-3\.1-8b-instant$/i,
       /llama-3\.1-8b/i,
       /llama/i,
-      /gpt-oss-20b/i,
       /kimi/i,
     ];
 
@@ -468,10 +467,11 @@ export async function callGroqText(
   throw lastGroqError || new Error('All Groq candidate models failed.');
 }
 
-// Order prioritized by response speed and stability (flash-lite has minimal thinking latency)
+// Order prioritized by response speed, Arabic linguistic mastery, and stability
 const CANDIDATE_MODELS = [
   'gemini-3.1-flash-lite',
   'gemini-4-hydrogen',
+  'gemini-2.5-flash',
 ];
 
 let currentKeyIndex = 0;
@@ -533,7 +533,7 @@ export async function callGemini(
   if (options?.model && options.model.startsWith('gemini-')) {
     modelsToTry = [options.model, ...modelsToTry.filter((m) => m !== options.model)];
   } else if (options?.fast) {
-    modelsToTry = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen'];
+    modelsToTry = ['gemini-3.1-flash-lite', 'gemini-4-hydrogen', 'gemini-2.5-flash'];
   }
 
   // Round-robin index rotation across available keys to distribute load
@@ -594,7 +594,12 @@ export async function callGemini(
           if (!skipThinkingConfig) {
             if (model === 'gemini-3.1-flash-lite') {
               config.thinkingConfig = {
-                thinkingLevel: ThinkingLevel.MINIMAL,
+                thinkingLevel:
+                  options?.thinkingLevel === 'LOW'
+                    ? ThinkingLevel.LOW
+                    : options?.thinkingLevel === 'MEDIUM'
+                    ? ThinkingLevel.MEDIUM
+                    : ThinkingLevel.MINIMAL,
               };
             } else if (model.startsWith('gemini-4-')) {
               config.thinkingConfig = {
@@ -1060,10 +1065,16 @@ function buildArabicLinguistVerificationProtocol(settings: any, isAssessment: bo
     .filter(Boolean)
     .join(' ');
   const isAdverbLesson = /ظرف|الظرف|ظروف|المفعول\s+فيه/.test(topicBundle);
+  const isFiveNounsLesson = /الأسماء\s+الخمسة|الاسماء\s+الخمسة|أسماء\s+خمسة/.test(topicBundle);
 
   const adverbSpecialRule = isAdverbLesson
     ? `
 - قاعدة خاصة بدرس الظروف فقط: فرّق بدقة بين الظرف المنصوب بتقدير «في» بلا حرف جر ظاهر (زمان مثل: صباحاً، مساءً، ليلاً، غداً، أمسِ، قبلَ، بعدَ؛ ومكان مبهم مثل: أمامَ، خلفَ، فوقَ، تحتَ، بينَ، عندَ، حولَ) وبين الجار والمجرور (مثل: «في الصباحِ»، «في الحديقةِ»، «على الطاولةِ») أو اسم المكان المختص/المفعول به (مثل: «زارَ الطالبُ متحفاً»). ممنوع منعاً باتاً عدّ الجار والمجرور ظرفاً!`
+    : '';
+
+  const fiveNounsSpecialRule = isFiveNounsLesson
+    ? `
+- قاعدة خاصة بدرس الأسماء الخمسة فقط: الأسماء الخمسة في النحو العربي هي حصراً: (أب، أخ، حم، فو، ذو). ولا تُعرب بالحروف (الواو رفعاً، والألف نصباً، والياء جراً) إلا بتحقق جميع شروطها: أن تكون مفردة، مكبّرة، مضافة لغير ياء المتكلم، وأن تكون «فو» خالية من الميم، و«ذو» بمعنى صاحب ومضافة لاسم ظاهر. عند السؤال عن مثال مستوفٍ لشروط الأسماء الخمسة، استخدم دائماً أمثلة مضافة صريحة مثل (أبوكَ، أخاكَ، حميكَ، فوكَ، ذو علمٍ) ولا تضع كلمة مجردة من الإضافة مثل «أبٌ» كإجابة مستوفية للشروط!`
     : '';
 
   return `
@@ -1073,12 +1084,13 @@ function buildArabicLinguistVerificationProtocol(settings: any, isAssessment: bo
    - الموضوع المطلوب حصراً هو: ${topicTitle ? `«${topicTitle}»` : 'الموضوع المحدد في توجيهات المعلم أو الملفات المرفقة'}.
    - يجب أن تتركز جميع الأسئلة والأمثلة والشرح حصراً على هذا الموضوع المطلوب فقط، ويُحظر تماماً الانحراف إلى أي درس أو باب نحوي آخر لم يطلبه المعلم!
 2. التدقيق النحوي واللغوي الكامل لكل جملة قبل اعتمادها:
-   - تحقق نحوياً من صحة كل جملة وشاهد وخيار: تأكد من تطابق الإعراب والتصنيف النحوي مع القاعدة الصحيحة للدرس المطلوب، ومطابقة الفعل للفاعل تذكيراً وتأنيثاً (مثل: «سافرتِ العائلةُ» لا «سافرَ العائلةُ»)، وتوافق زمن الفعل مع دلالة الجملة (لا تجمع فعلاً ماضياً مع زمن مستقبل)، وسلامة الصيغ («أيُّ الجمل التالية» لا «أيُّ جملةٍ التالية»).${adverbSpecialRule}
+   - تحقق نحوياً من صحة كل جملة وشاهد وخيار: تأكد من تحقق جميع شروط القاعدة النحوية المطلوبة في الإجابة الصحيحة، وتأكد أن المشتتات الثلاثة الأخرى خاطئة يقيناً بلا لبس، وتحقق من مطابقة الفعل للفاعل تذكيراً وتأنيثاً (مثل: «سافرتِ العائلةُ» لا «سافرَ العائلةُ»)، وتوافق زمن الفعل مع دلالة الجملة، وسلامة الصيغ («أيُّ الجمل التالية» لا «أيُّ جملةٍ التالية»).${adverbSpecialRule}${fiveNounsSpecialRule}
    - لا تُشكّل كل حرف في النص؛ اكتب بعربية فصيحة واضحة وضع الحركات الإعرابية فقط على أواخر الكلمات المطلوبة والشواهد النحوية.${
      isAssessment
        ? `
 3. معايير صياغة أسئلة اللغة العربية:
    - كل سؤال يجب أن يكون كامل الصيغة وينتهي بعلامة استفهام (؟) أو طلب واضح، وجمله طبيعية منطقية المعنى ومناسبة تماماً لعمر طلاب (${settings?.grade || 'الصف المختار'}).
+   - يُمنع منعاً باتاً تكرار السؤال نفسه أو إعادة استخدام الجملة نفسها مرتين في الاختبار الواحد؛ يجب أن يكون كل سؤال فريداً ويقيس جانباً مختلفاً من القاعدة (التعرف، الإعراب، الشروط، إكمال الفراغ، تصويب الخطأ، التمييز).
    - إذا سألت عن إعراب أو استخراج أو نوع كلمة داخل جملة فاذكر الكلمة صراحة داخل الجملة ولا تترك مكانها فراغاً (استخدم الفراغ "......" فقط في أسئلة «أكمل الفراغ»).
    - في أسئلة الاستخراج من جملة، اجعل الخيارات الأربعة (أ، ب، ج، د) من كلمات نفس الجملة، ونوّع أنماط الأسئلة، ووزّع الإجابات الصحيحة بتوازن بين (أ، ب، ج، د) ومطابقة تماماً لنموذج الإجابة والتعليل.`
        : ''
@@ -1383,6 +1395,14 @@ function buildBasePrompt(settings: any, outputType: string): string {
       : `\n\n⚠️ SPECIAL TEACHER INSTRUCTIONS (STRICT HIGHEST PRIORITY - 100% MANDATORY):\n"""\n${mergedTeacherPrompt}\n"""\nStrict rule: These instructions were explicitly provided by the teacher. You MUST strictly comply with every requirement, count, format, or emphasis mentioned here above any default template rule below.`;
   }
 
+  let sourceTextSection = '';
+  if (settings.sourceText?.trim() && outputType !== 'standardized-test') {
+    const safeSource = settings.sourceText.trim().slice(0, 28000);
+    sourceTextSection = isAr
+      ? `\n\nالمادة العلمية / النص المصدري المرفق من المعلم:\n"""\n${safeSource}\n"""\nاعتمد على هذا النص كمصدر أساسي لاستخراج الأمثلة والأسئلة والمحتوى.`
+      : `\n\nTeacher-Provided Source Text / Material:\n"""\n${safeSource}\n"""\nUse this passage as the primary reference for questions, examples, and content.`;
+  }
+
   const teacherOverrideFooterAr = mergedTeacherPrompt
     ? `\n\nتأكيد نهائي: التزم حرفياً بتوجيهات المعلم الخاصة المذكورة في بداية الطلب وقدّمها على أي افتراضات قالبية.`
     : '';
@@ -1417,6 +1437,7 @@ function buildBasePrompt(settings: any, outputType: string): string {
 - عنوان الدرس / الموضوع: ${settings.lessonTitle?.trim() || 'يُستنتج بدقة من توجيهات المعلم أو الملفات المرفقة'}${termLabel ? `\n- الفصل الدراسي: ${termLabel}` : ''}
 ${subjectGuidance}
 ${customStandardsText}
+${sourceTextSection}
 ${teacherPromptText}`;
 
     switch (outputType) {
@@ -1711,6 +1732,7 @@ Request Information:
 - Lesson Title / Topic: ${settings.lessonTitle?.trim() || 'To be inferred accurately from teacher instructions or attached files'}${termLabel ? `\n- Academic Term: ${termLabel}` : ''}
 ${subjectGuidance}
 ${customStandardsText}
+${sourceTextSection}
 ${teacherPromptText}`;
 
     switch (outputType) {
@@ -2230,10 +2252,25 @@ Strict rule: Use the attached content below as the primary reference for this ge
         : `\n\n🎯 FINAL HIGH-PRIORITY REMINDER — Teacher Custom Request (must be strictly fulfilled using the attached material): "${settings.teacherPrompt.trim()}"`;
     }
 
-    // 3. Smart Context Routing:
-    // If prompt.length > 12,000 chars (e.g., long PDF/Word docs), bypass Groq completely and go straight to Gemini to prevent 413 & save latency
+    // 3. Smart Context & Linguistic Quality Routing:
+    // - Long prompts (> 12,000 chars) bypass Groq completely to prevent 413 & save latency.
+    // - Arabic Language, Quran, Islamic Studies, and Arabic assessments route directly to Gemini
+    //   because small Groq models hallucinate Classical Arabic grammar (e.g., الأسماء الخمسة، النحو، الإعراب، التجويد).
+    // - Arabic Language assessments use LOW thinking on Gemini for strict grammatical self-verification.
     const isLargePrompt = prompt.length > GROQ_MAX_PROMPT_CHARS;
-    const geminiOpts = { fast: true, preferGemini: isLargePrompt };
+    const subjectDomain = detectSubjectDomain(settings.subject);
+    const isAssessmentOutput = ['quiz', 'qti-exam', 'standardized-test', 'worksheet'].includes(outputType);
+    const requiresGeminiArabicMastery =
+      subjectDomain === 'arabic' ||
+      subjectDomain === 'quran' ||
+      subjectDomain === 'islamic' ||
+      (isAr && isAssessmentOutput);
+    const needsDeepArabicGrammarCheck = isAr && subjectDomain === 'arabic' && isAssessmentOutput;
+    const geminiOpts: { fast: boolean; preferGemini: boolean; model?: string; thinkingLevel?: 'LOW' | 'MEDIUM' } = {
+      fast: true,
+      preferGemini: isLargePrompt || requiresGeminiArabicMastery,
+      ...(needsDeepArabicGrammarCheck ? { thinkingLevel: 'LOW' } : {}),
+    };
 
     let response;
     if (binaryMediaFiles.length > 0) {
