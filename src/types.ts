@@ -137,6 +137,8 @@ export interface PresentationSettings {
   depthLevel?: PresentationDepth;
   visualTheme?: PresentationTheme;
   customThemeDescription?: string;
+  outlineTitles?: string[];
+  tone?: string;
 }
 
 export interface PerformanceTaskSettings {

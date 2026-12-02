@@ -76,7 +76,7 @@ export default function BenchmarkPage({ onBack, onOpenResult, uiLang }: Benchmar
     setError(null);
     const finalSettings: LessonSettings = {
       ...settings,
-      contentLanguage: uiLang,
+      contentLanguage: settings.contentLanguage || uiLang,
     };
     saveLessonSettings(finalSettings);
 

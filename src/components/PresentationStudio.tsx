@@ -448,6 +448,8 @@ export default function PresentationStudio({ onOpenResult, uiLang }: Presentatio
       presentationSettings: {
         ...ps,
         slideCount: outlineCards.length > 0 ? outlineCards.length : (ps.slideCount || 8),
+        outlineTitles: outlineCards.length > 0 ? outlineCards.map((c) => c.title).filter(Boolean) : undefined,
+        tone: presentationTone,
       },
     };
     saveLessonSettings(finalSettings);

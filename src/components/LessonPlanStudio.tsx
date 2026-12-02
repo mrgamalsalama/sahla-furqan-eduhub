@@ -313,6 +313,8 @@ export default function LessonPlanStudio({ onOpenResult, uiLang }: LessonPlanStu
         onClose={() => setVoiceModalOpen(false)}
         onOpenResult={onOpenResult}
         uiLang={uiLang}
+        defaultSubject={settings.subject || undefined}
+        defaultGrade={settings.grade || undefined}
       />
 
       {/* 🌿 شاشة انتظار الذكاء الاصطناعي مع الأذكار والصلاة على النبي ﷺ */}

@@ -74,9 +74,13 @@ export default function ExamBankStudio({ onOpenResult, uiLang }: ExamBankStudioP
     setError(null);
     setLoading(true);
 
+    const isStd = examType === 'standardized-test';
     const finalSettings: LessonSettings = {
       ...settings,
       contentLanguage: uiLang,
+      sourceText: '',
+      selectedSubCriteria: isStd ? (settings.selectedSubCriteria || []) : [],
+      customStandards: isStd ? (settings.customStandards || '') : '',
     };
     saveLessonSettings(finalSettings);
 
@@ -104,8 +108,8 @@ export default function ExamBankStudio({ onOpenResult, uiLang }: ExamBankStudioP
         </h1>
         <p className="mt-2 text-sm text-slate-600 max-w-2xl mx-auto font-medium">
           {isAr
-            ? 'توليد اختبارات قصيرة، وامتحانات هرم بلوم الـ 50 سؤالاً، والاختبارات المعيارية والتشخيصية مع تصدير حزمة مضغوطة رسمية (QTI ZIP) متوافقة فوراً مع سهلة والفرقان.'
-            : 'Generate short quizzes, 50-MCQ Bloom exams, and benchmark tests with direct QTI ZIP packaging.'}
+            ? 'توليد اختبارات قصيرة، وامتحانات هرم بلوم الشاملة (20 سؤالاً)، والاختبارات المعيارية والتشخيصية مع تصدير حزمة مضغوطة رسمية (QTI ZIP) متوافقة فوراً مع سهلة والفرقان.'
+            : 'Generate short quizzes, 20-question Bloom exams, and benchmark tests with direct QTI ZIP packaging.'}
         </p>
       </div>
 

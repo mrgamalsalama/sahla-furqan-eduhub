@@ -975,6 +975,80 @@ function buildGradeCalibrationDirective(grade?: string, isAr: boolean = true): s
   return `\n\n${mapAr[band]}`;
 }
 
+type SubjectDomain = 'arabic' | 'quran' | 'islamic' | 'math' | 'science' | 'english' | 'social' | 'general';
+
+function detectSubjectDomain(subject?: string): SubjectDomain {
+  const s = String(subject || '').toLowerCase();
+  if (!s) return 'general';
+  if (s.includes('عربي') || s.includes('arabic')) return 'arabic';
+  if (s.includes('قرآن') || s.includes('قران') || s.includes('quran')) return 'quran';
+  if (s.includes('إسلامي') || s.includes('اسلامي') || s.includes('islamic') || s.includes('دين')) return 'islamic';
+  if (s.includes('رياضيات') || s.includes('math') || s.includes('جبر') || s.includes('هندسة')) return 'math';
+  if (s.includes('علوم') || s.includes('science') || s.includes('فيزياء') || s.includes('كيمياء') || s.includes('أحياء') || s.includes('physics') || s.includes('chemistry') || s.includes('biology')) return 'science';
+  if (s.includes('إنجليز') || s.includes('انجليز') || s.includes('english')) return 'english';
+  if (s.includes('اجتماعي') || s.includes('تاريخ') || s.includes('جغرافيا') || s.includes('social') || s.includes('history') || s.includes('geography')) return 'social';
+  return 'general';
+}
+
+function buildDomainExpertPersona(subject?: string, isAr: boolean = true): string {
+  const domain = detectSubjectDomain(subject);
+  if (!isAr) {
+    const mapEn: Record<SubjectDomain, string> = {
+      arabic: 'an expert Arabic Language (native & AFL) curriculum designer and assessment specialist',
+      quran: 'an expert Quranic Studies and Tajweed curriculum designer and assessment specialist',
+      islamic: 'an expert Islamic Studies curriculum designer and pedagogical specialist',
+      math: 'an expert Mathematics curriculum designer and assessment specialist with strict numerical and algebraic precision',
+      science: 'an expert Science curriculum designer and STEM inquiry assessment specialist',
+      english: 'an expert English Language Arts (ELA/ESL) curriculum designer and assessment specialist',
+      social: 'an expert Social Studies, History, and Geography curriculum designer and assessment specialist',
+      general: 'an expert K-12 curriculum developer and pedagogical assessment specialist',
+    };
+    return mapEn[domain];
+  }
+
+  const mapAr: Record<SubjectDomain, string> = {
+    arabic: 'خبير أكاديمي متخصص في اللغة العربية والنحو والصرف والبلاغة وبناء المناهج والاختبارات التربوية',
+    quran: 'خبير أكاديمي متخصص في علوم القرآن الكريم وأحكام التجويد وبناء المناهج والاختبارات التربوية',
+    islamic: 'خبير أكاديمي متخصص في التربية الإسلامية والعلوم الشرعية وبناء المناهج والاختبارات التربوية',
+    math: 'خبير أكاديمي متخصص في الرياضيات والقياس والتقويم وبناء المسائل والاختبارات بدقة حسابية ومنطقية تامة',
+    science: 'خبير أكاديمي متخصص في العلوم الطبيعية والاستقصاء العلمي وبناء الدروس والاختبارات بدقة علمية تامة',
+    english: 'خبير أكاديمي متخصص في مناهج اللغة الإنجليزية وتقييم الكفايات اللغوية',
+    social: 'خبير أكاديمي متخصص في الدراسات الاجتماعية والتاريخ والجغرافيا وبناء المناهج والاختبارات',
+    general: 'خبير أكاديمي متخصص في تصميم المناهج وبناء الخطط الدراسية والاختبارات التربوية المعيارية',
+  };
+  return mapAr[domain];
+}
+
+function stripBase64ImagesForAi(html: string): { sanitized: string; placeholders: Map<string, string> } {
+  const placeholders = new Map<string, string>();
+  let idx = 0;
+  const sanitized = String(html || '').replace(/src=(["'])(data:image\/[^"']+)\1/gi, (_full, quote, dataUri) => {
+    const token = `__AI_IMG_DATA_${idx++}__`;
+    placeholders.set(token, dataUri);
+    return `src=${quote}${token}${quote}`;
+  });
+  return { sanitized, placeholders };
+}
+
+function restoreBase64Images(html: string, placeholders: Map<string, string>): string {
+  let restored = String(html || '');
+  placeholders.forEach((dataUri, token) => {
+    restored = restored.split(token).join(dataUri);
+  });
+  return restored;
+}
+
+function extractPlainLessonText(html: string): string {
+  return String(html || '')
+    .replace(/src=(["'])data:image\/[^"']+\1/gi, 'src=""')
+    .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function buildArabicLinguistVerificationProtocol(settings: any, isAssessment: boolean = true): string {
   const topicTitle = String(settings?.lessonTitle || '').trim();
   const topicBundle = [
@@ -1003,7 +1077,7 @@ function buildArabicLinguistVerificationProtocol(settings: any, isAssessment: bo
    - لا تُشكّل كل حرف في النص؛ اكتب بعربية فصيحة واضحة وضع الحركات الإعرابية فقط على أواخر الكلمات المطلوبة والشواهد النحوية.${
      isAssessment
        ? `
-3. معايير صياغة الأسئلة:
+3. معايير صياغة أسئلة اللغة العربية:
    - كل سؤال يجب أن يكون كامل الصيغة وينتهي بعلامة استفهام (؟) أو طلب واضح، وجمله طبيعية منطقية المعنى ومناسبة تماماً لعمر طلاب (${settings?.grade || 'الصف المختار'}).
    - إذا سألت عن إعراب أو استخراج أو نوع كلمة داخل جملة فاذكر الكلمة صراحة داخل الجملة ولا تترك مكانها فراغاً (استخدم الفراغ "......" فقط في أسئلة «أكمل الفراغ»).
    - في أسئلة الاستخراج من جملة، اجعل الخيارات الأربعة (أ، ب، ج، د) من كلمات نفس الجملة، ونوّع أنماط الأسئلة، ووزّع الإجابات الصحيحة بتوازن بين (أ، ب، ج، د) ومطابقة تماماً لنموذج الإجابة والتعليل.`
@@ -1014,89 +1088,72 @@ function buildArabicLinguistVerificationProtocol(settings: any, isAssessment: bo
 function buildSubjectGuidance(settings: any, outputType: string = ''): string {
   const isAr = settings.contentLanguage === 'ar';
   const nonNative = isNonNativeSubject(settings.subject);
-  const subjLower = String(settings.subject || '').toLowerCase();
-  const isArabicSubject =
-    subjLower.includes('عربي') || subjLower.includes('arabic') || subjLower.includes('قرآن') || subjLower.includes('quran') || !subjLower;
+  const domain = detectSubjectDomain(settings.subject);
   const isAssessment = ['quiz', 'qti-exam', 'standardized-test', 'worksheet'].includes(outputType);
-  const includeLinguistProtocol = isAr && (isAssessment || isArabicSubject);
+  const includeArabicLinguistProtocol = isAr && domain === 'arabic';
   const gradeCalibration = buildGradeCalibrationDirective(settings.grade, isAr);
+
+  let domainRules = '';
+  if (isAr) {
+    if (domain === 'math') {
+      domainRules = `\n- قواعد تخصصية للرياضيات: تحقّق من صحة كل عملية حسابية ومعادلة ونتيجة قبل كتابتها، وتأكد أن الإجابة الصحيحة واحدة فقط ومطابقة للحل الرياضي الخطوة بخطوة.`;
+    } else if (domain === 'science') {
+      domainRules = `\n- قواعد تخصصية للعلوم: التزم بالدقة العلمية التامة والمصطلحات المنهجية السليمة والربط بالتجارب والملاحظة الواقعية المناسبة للمرحلة.`;
+    } else if (domain === 'quran' || domain === 'islamic') {
+      domainRules = `\n- قواعد تخصصية للقرآن والتربية الإسلامية: التزم بصحة الآيات والأحاديث والأحكام الشرعية والتجويدية بدقة تامة دون اختلاق نصوص غير موثقة.`;
+    } else if (domain === 'social') {
+      domainRules = `\n- قواعد تخصصية للدراسات الاجتماعية: التزم بدقة التواريخ والحقائق الجغرافية والتاريخية والمفاهيم الوطنية والمدنية.`;
+    } else if (domain !== 'arabic') {
+      domainRules = `\n- التزم بالدقة العلمية والتربوية الصارمة لمادة (${settings.subject || 'المادة المختارة'}) وبموضوع الدرس المطلوب حصراً.`;
+    }
+  } else {
+    if (domain === 'math') {
+      domainRules = `\n- Mathematics Rigor: Double-check every calculation, unit, formula, and final numeric answer so there is strictly one unambiguous correct answer.`;
+    } else if (domain === 'science') {
+      domainRules = `\n- Science Rigor: Ensure complete scientific accuracy, authentic lab/phenomenon connections, and grade-level terminology.`;
+    }
+  }
 
   if (nonNative) {
     const base = isAr
-      ? `\n\nتوجيهات خاصة: المادة لغير الناطقين بالعربية (AFL). بسّط التراكيب والمفردات، وأضف دعماً بصرياً ومفردات مساعدة مناسبة لمتعلمي اللغة الثانية.`
-      : `\n\nSpecial guidance: This subject is designed for non-native speakers (AFL / Second Language Learners). Simplify language structures, include visual supports and bilingual glossaries, and calibrate difficulty accordingly.`;
-    return `${base}${gradeCalibration}${includeLinguistProtocol ? buildArabicLinguistVerificationProtocol(settings, isAssessment) : ''}`;
+      ? `\n\nتوجيهات خاصة: المادة لغير الناطقين بالعربية (AFL). بسّط التراكيب والمفردات، وأضف دعماً بصرياً ومفردات مساعدة مناسبة لمتعلمي اللغة الثانية.${domainRules}`
+      : `\n\nSpecial guidance: This subject is designed for non-native speakers (AFL / Second Language Learners). Simplify language structures, include visual supports and bilingual glossaries, and calibrate difficulty accordingly.${domainRules}`;
+    return `${base}${gradeCalibration}${includeArabicLinguistProtocol ? buildArabicLinguistVerificationProtocol(settings, isAssessment) : ''}`;
   }
 
   const base = isAr
-    ? `\n\nتوجيهات خاصة: المادة للناطقين باللغة العربية. التزم بالدقة العلمية والنحوية وملاءمة المرحلة العمرية.`
-    : `\n\nSpecial guidance: Designed for native-level learners. Focus on domain accuracy, age-appropriate rigor, and higher-order analytical competencies aligned with the selected grade level.`;
+    ? `\n\nتوجيهات التخصص: التزم التزاماً تاماً بطبيعة مادة (${settings.subject || 'المادة المحددة'})، وبالدقة العلمية والتربوية، وملاءمة المرحلة العمرية.${domainRules}`
+    : `\n\nSubject Guidance: Strictly adhere to the domain conventions of (${settings.subject || 'the selected subject'}), academic accuracy, and age-appropriate rigor.${domainRules}`;
 
-  return `${base}${gradeCalibration}${includeLinguistProtocol ? buildArabicLinguistVerificationProtocol(settings, isAssessment) : ''}`;
+  return `${base}${gradeCalibration}${includeArabicLinguistProtocol ? buildArabicLinguistVerificationProtocol(settings, isAssessment) : ''}`;
+}
+
+function getTermLabel(term?: string, isAr: boolean = true): string {
+  if (!term) return '';
+  if (isAr) {
+    if (term === 'term-1') return 'الفصل الدراسي الأول';
+    if (term === 'term-2') return 'الفصل الدراسي الثاني';
+    if (term === 'term-3') return 'الفصل الدراسي الثالث';
+    return term;
+  }
+  if (term === 'term-1') return 'Term 1 / Semester 1';
+  if (term === 'term-2') return 'Term 2 / Semester 2';
+  if (term === 'term-3') return 'Term 3';
+  return term;
 }
 
 function getLmsXmlSchemaDirective(lmsTarget?: string, isAr: boolean = true): string {
   const isSahlah = lmsTarget === 'sahlah_cypher';
   if (isSahlah) {
     return isAr
-      ? `\nتَنْبِيهٌ هَامٌّ جِدّاً لِإِصْدَارِ QTI لِأَكَادِيمِيَّةِ سَهْلَةَ (QTI v1.2 ZIP - CYPHER LMS):
-قَاعِدَةٌ صَارِمَةٌ وَإِلْزَامِيَّةٌ 100%: يَجِبُ أَنْ يَتَضَمَّنَ كُلُّ عُنْصُرِ سُؤَالٍ <item> نَصَّ السُّؤَالِ كَامِلاً وَمَشْكُولاً دَاخِلَ وَسْمِ <mattext texttype="text/html"><![CDATA[<p>نص السؤال كاملاً ومشكولاً هنا</p>]]></mattext>، وَيُحْظَرُ حَظْراً قَاطِعاً تَرْكُ وسم <mattext> فَارِغاً!
-كُودُ XML يَجِبُ أَنْ يَكُونَ مُتَوَافِقاً تَمَاماً مَعَ مِعْيَارِ IMS QTI v1.2:
-<questestinterop xmlns="http://www.imsglobal.org/xsd/ims_qtiasiv1p2">
-  <assessment ident="SAHLAH_ASSESSMENT_01" title="...">
-    <section ident="root_section">
-      <item ident="Q_01" title="السؤال الأول">
-        <itemmetadata>
-          <qtimetadata>
-            <qtimetadatafield><fieldlabel>question_type</fieldlabel><fieldentry>multiple_choice_question</fieldentry></qtimetadatafield>
-            <qtimetadatafield><fieldlabel>points_possible</fieldlabel><fieldentry>1.0</fieldentry></qtimetadatafield>
-          </qtimetadata>
-        </itemmetadata>
-        <presentation>
-          <material><mattext texttype="text/html"><![CDATA[<p>مَيِّزِ الِاسْمَ النَّكِرَةَ مِنَ الْبَدَائِلِ التَّالِيَةِ:</p>]]></mattext></material>
-          <response_lid ident="response1" rcardinality="Single">
-            <render_choice>
-              <response_label ident="A"><material><mattext texttype="text/plain">الْكِتَابُ</mattext></material></response_label>
-              <response_label ident="B"><material><mattext texttype="text/plain">مَدِينَةٌ</mattext></material></response_label>
-              <response_label ident="C"><material><mattext texttype="text/plain">مَكَّةُ</mattext></material></response_label>
-              <response_label ident="D"><material><mattext texttype="text/plain">هَذَا</mattext></material></response_label>
-            </render_choice>
-          </response_lid>
-        </presentation>
-        <resprocessing>
-          <outcomes><decvar varname="SCORE" vartype="Decimal" defaultval="0"/></outcomes>
-          <respcondition continue="No">
-            <conditionvar><varequal respident="response1">B</varequal></conditionvar>
-            <setvar action="Set" varname="SCORE">1</setvar>
-          </respcondition>
-        </resprocessing>
-      </item>
-    </section>
-  </assessment>
-</questestinterop>`
+      ? `\nتنبيه هام لإصدار QTI لأكاديمية سهلة (QTI v1.2 ZIP - CYPHER LMS):
+يجب أن يتضمن كل عنصر سؤال <item> نص السؤال كاملاً داخل وسم <mattext texttype="text/html"><![CDATA[<p>نص السؤال كاملاً هنا</p>]]></mattext> دون تركه فارغاً، وفق معيار IMS QTI v1.2.`
       : `\nQTI Schema Directive for Sahlah Academy (QTI v1.2): Use IMS QTI v1.2 <questestinterop> with <assessment>, <section>, and <item> format. Every <item> MUST contain the full question text inside <mattext texttype="text/html"><![CDATA[<p>Question text...</p>]]></mattext>. Never leave mattext empty!`;
   }
 
-  // Furqan International School (QTI v2.1)
   return isAr
-    ? `\nتَنْبِيهٌ إِصْدَارِ QTI لِمَدْرَسَةِ الْفُرْقَانِ الْعَالَمِيَّةِ (QTI v2.1 ZIP):
-يَجِبُ أَنْ يَكُونَ كُودُ XML مُتَوَافِقاً مَعَ مِعْيَارِ IMS QTI v2.1 القياسي مع استخدام وسوم:
-<assessmentItem xmlns="http://www.imsglobal.org/xsd/imsqtiasi_v2p1" identifier="Q_01" title="..." adaptive="false" timeDependent="false">
-  <responseDeclaration identifier="RESPONSE" cardinality="single" baseType="identifier">
-    <correctResponse><value>A</value></correctResponse>
-  </responseDeclaration>
-  <outcomeDeclaration identifier="SCORE" cardinality="single" baseType="float"><defaultValue><value>0</value></defaultValue></outcomeDeclaration>
-  <itemBody>
-    <prompt>نص السؤال المشكول كاملاً</prompt>
-    <choiceInteraction responseIdentifier="RESPONSE" shuffle="true" maxChoices="1">
-      <simpleChoice identifier="A">الخيار الأول</simpleChoice>
-      <simpleChoice identifier="B">الخيار الثاني</simpleChoice>
-      <simpleChoice identifier="C">الخيار الثالث</simpleChoice>
-      <simpleChoice identifier="D">الخيار الرابع</simpleChoice>
-    </choiceInteraction>
-  </itemBody>
-  <responseProcessing template="http://www.imsglobal.org/question/qti_v2p1/rptemplates/match_correct"/>
-</assessmentItem>`
+    ? `\nتنبيه إصدار QTI لمدرسة الفرقان العالمية (QTI v2.1 ZIP):
+يجب أن يكون كود XML متوافقاً مع معيار IMS QTI v2.1 القياسي باستخدام <assessmentItem> و<responseDeclaration> و<itemBody> و<choiceInteraction>.`
     : `\nQTI Schema Directive for Al-Furqan International School (QTI v2.1): Use IMS QTI v2.1 XML items with <assessmentItem>, <responseDeclaration>, <itemBody>, and <choiceInteraction>.`;
 }
 
@@ -1104,156 +1161,145 @@ function buildStandardizedPrompt(settings: any, isAr: boolean, ctx: string): str
   const fw = settings.standardFramework || 'abt';
   const sourceText = settings.sourceText?.trim();
   const isAllMcq = settings.questionFormat === 'all-mcq';
-  const lmsTarget = settings.lmsTarget || 'sahlah_cypher';
+  const targetCount = Math.min(50, Math.max(5, Number(settings.questionCount) || 12));
+  const termLabel = getTermLabel(settings.term, isAr);
+  const domain = detectSubjectDomain(settings.subject);
 
   let sourceDirective = '';
   if (sourceText) {
     sourceDirective = isAr
-      ? `\n\nالْمَادَّةُ الْعِلْمِيَّةُ / النَّصُّ الْمَصْدَرِيُّ الْإِلْزَامِيُّ لِلِاخْتِبَارِ:\n"""\n${sourceText}\n"""\nقَاعِدَةٌ صَارِمَةٌ جِدّاً: يَجِبُ أَنْ تَكُونَ جَمِيعُ أَسْئِلَةِ الِاخْتِبَارِ وَالْفَهْمِ مُسْتَخْرَجَةً حَصْراً مِنْ هَذَا النَّصِّ الْمُرْفَقِ أَعْلَاهُ.`
-      : `\n\nMandatory Source Text / Material:\n"""\n${sourceText}\n"""\nStrict rule: All assessment questions must be derived directly from this provided text.`;
+      ? `\n\nالمادة العلمية / النص المصدري الإلزامي للاختبار:\n"""\n${sourceText.slice(0, 28000)}\n"""\nقاعدة صارمة: يجب أن تكون جميع أسئلة الاختبار مستخرجة حصراً من هذا النص المرفق أعلاه.`
+      : `\n\nMandatory Source Text / Material:\n"""\n${sourceText.slice(0, 28000)}\n"""\nStrict rule: All assessment questions must be derived directly from this provided text.`;
   } else {
     sourceDirective = isAr
-      ? `\n\nلَمْ يَتِمَّ إِرْفَاقُ نَصٍّ مَصْدَرِيٍّ مُحَدَّدٍ، لِذَلِكَ قُمْ بِتَوْلِيدِ نَصٍّ قِرَائِيٍّ أَوْ سِيَاقٍ عِلْمِيٍّ أَصِيلٍ وَمُلْهِمٍ مُنَاسِبٍ لِلصَّفِّ وَالْمَرْحَلَةِ، وَاضْبِطْهُ بِالشَّكْلِ التَّامِّ ثُمَّ ابْنِ الْأَسْئِلَةَ عَلَيْهِ.`
-      : `\n\nNo source text was provided. Generate an authentic, grade-appropriate context/passage and base the assessment upon it.`;
+      ? `\n\nملاحظة المصدر: إذا لم تُرفق ملفات مصدرية في نهاية الطلب، فأنشئ نص انطلاق أو سياقاً علمياً/قرائياً أصيلاً ومناسباً لموضوع الدرس (${settings.lessonTitle || settings.subject || 'الموضوع المحدد'}) وللصف (${settings.grade || 'الصف المختار'}) ثم ابنِ الأسئلة عليه.`
+      : `\n\nSource note: If no attached files are provided below, generate an authentic, grade-appropriate stimulus passage/context strictly aligned with (${settings.lessonTitle || settings.subject || 'the requested topic'}) for (${settings.grade || 'the selected grade'}) and base the assessment upon it.`;
   }
 
   const formatDirectiveAr = isAllMcq
-    ? `\nتَوْجِيهٌ إِلْزَامِيٌّ لِصِيغَةِ الْأَسْئِلَةِ: طَلَبَ الْمُعَلِّمُ صَرَاحَةً نَمَطَ "اخْتِيَارٌ مِنْ مُتَعَدِّدٍ فَقَطْ (All MCQ)". جَمِيعُ الْأَسْئِلَةِ بِلَا اسْتِثْنَاءِ (15 إِلَى 20 سُؤَالاً) يَجِبُ أَنْ تَكُونَ مِنْ نَوْعِ الِاخْتِيَارِ مِنْ مُتَعَدِّدٍ مَعَ 4 بَدَائِلَ (أ، ب، ج، د)، وَمَعَ كُلِّ سُؤَالٍ اكْتُبِ اسْمَ الْمِعْيَارِ الْمَقَاسِ. لَا تَضَعْ أَيَّ أَسْئِلَةٍ مَقَالِيَّةٍ أَوْ مَهَمَّةِ تَعْبِيرٍ فِي هَذَا النَّمَطِ، وَاكْتَفِ بِأَسْئِلَةِ الِاخْتِيَارِ مِنْ مُتَعَدِّدٍ وَمَصْفُوفَةِ الْمَعَايِيرِ وَنَمُوذَجِ الْإِجَابَةِ.`
-    : `\nتَوْجِيهٌ لِصِيغَةِ الْأَسْئِلَةِ: اعْتَمِدِ النَّمَطَ الْمُتَنَوِّعَ الشَّامِلَ الْأَصْلِيَّ تَمَاماً (أَسْئِلَةُ اخْتِيَارٍ مِنْ مُتَعَدِّدٍ، وَأَسْئِلَةُ فَهْمٍ وَتَحْلِيلٍ مَقَالِيَّةٍ، وَمَهَمَّةُ إِنْتَاجٍ كِتَابِيٍّ/تَعْبِيرٍ، وَمَصْفُوفَةُ نَوَاتِجِ التَّعَلُّمِ).`;
+    ? `\nتوجيه إلزامي لصيغة الأسئلة: طلب المعلم صراحةً نمط "اختيار من متعدد فقط (All MCQ)". يجب أن تكون جميع الأسئلة بلا استثناء (${targetCount} سؤالاً بالضبط) من نوع الاختيار من متعدد بأربعة بدائل (أ، ب، ج، د) داخل جدول HTML من 6 أعمدة (رقم السؤال | السؤال والمعيار المقاس | أ | ب | ج | د)، مع نموذج إجابة واضح. لا تضع أسئلة مقالية في هذا النمط (ما لم يطلب المعلم خلاف ذلك في توجيهاته الخاصة).`
+    : `\nتوجيه إلزامي لصيغة الأسئلة: طلب المعلم النمط "المتنوع الشامل (Mixed)" بإجمالي ${targetCount} سؤالاً موزعة بتوازن بين: أسئلة اختيار من متعدد (4 خيارات)، أسئلة صواب وخطأ أو استيعاب قصيرة، وأسئلة تحليلية/مقالية أو تطبيقية مع سلم تقدير لفظي (Rubric).`;
 
   const formatDirectiveEn = isAllMcq
-    ? `\nMandatory Question Format: The teacher specified "Multiple Choice Only (All MCQ)". All questions (15 to 20 items) must strictly be 4-option multiple choice items mapped to standards without essay questions.`
-    : `\nQuestion Format: Keep the authentic mixed format (MCQs + in-depth analytical questions + writing production task + benchmark matrix).`;
+    ? `\nMandatory Question Format: The teacher explicitly requested "Multiple Choice Only (All MCQ)". Generate strictly ${targetCount} multiple-choice items (4 options: A, B, C, D) in a clean 6-column HTML table (Q# | Question & Standard Tag | A | B | C | D) with a matching Answer Key. Do not include essay questions unless explicitly requested in teacher instructions.`
+    : `\nMandatory Question Format: The teacher requested "Comprehensive Mixed Format" totaling ${targetCount} questions balanced across: 4-option MCQs, short analytical/comprehension items, and an applied/written prompt with an analytical rubric.`;
+
+  const teacherOverrideFooterAr = settings.teacherPrompt?.trim()
+    ? `\n\nتأكيد أولوية توجيهات المعلم: التزم حرفياً بجميع توجيهات المعلم الخاصة الواردة أعلاه (بما في ذلك أي تخصيص لعدد الأسئلة أو نوعها أو موضوعها) وقدّمها على أي قاعدة افتراضية.`
+    : '';
+  const teacherOverrideFooterEn = settings.teacherPrompt?.trim()
+    ? `\n\nTeacher Priority Confirmation: Strictly follow every custom instruction written by the teacher above (including any override to question count, format, or topic focus) over any default template rule.`
+    : '';
 
   if (isAr) {
     let frameworkDetails = '';
     if (fw === 'diagnostic_gap' || fw === 'diagnostic') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: الِاخْتِبَارُ التَّشْخِيصِيُّ وَمَصْفُوفَةُ رَصْدِ الْفَجَوَاتِ (Diagnostic & Learning Gap Analysis).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ جَاهِزِيَّةِ الطَّالِبِ لِلصَّفِّ الْحَالِيِّ عَبْرَ اخْتِبَارِ الْمَهَارَاتِ الْقَبْلِيَّةِ التَّرَاكُمِيَّةِ (Prerequisite Skills) لِكَشْفِ الْفَاقِدِ التَّعْلِيمِيِّ.
-عَنَاصِرُ الْإِطَارِ:
-- أَسْئِلَةٌ تَشْخِيصِيَّةٌ مُعَيَّرَةٌ مَعَ مُشَتَّتَاتٍ مَبْنِيَّةٍ عَلَى أَخْطَاءٍ مَفَاهِيمِيَّةٍ شَائِعَةٍ.
-- جَدْوَلُ مَصْفُوفَةِ تَشْخِيصِ الْفَجَوَاتِ (Diagnostic Gap Matrix): رَقْمُ السُّؤَالِ | الْمَهَارَةُ الْقَبْلِيَّةُ | سَبَبُ الْخَطَأِ الْمُتَوَقَّعِ | نَوْعُ الْفَجْوَةِ | مُسْتَوَى التَّمَكُّنِ (مُتْقَنٌ / حَرِجٌ).
-- الْخُطَّةُ الْعِلَاجِيَّةُ وَالتَّدَخُّلَاتُ التَّدْرِيسِيَّةُ الْمُبَاشِرَةُ لِلْمُعَلِّمِ (Targeted Remediation Plan).`;
+      frameworkDetails = `الإطار المعتمد: الاختبار التشخيصي ومصفوفة رصد الفجوات (Diagnostic & Learning Gap Analysis).
+الهدف التربوي: قياس جاهزية الطالب للصف الحالي عبر اختبار المهارات القبلية التراكمية (Prerequisite Skills) لكشف الفاقد التعليمي.
+عناصر الإطار:
+- أسئلة تشخيصية معايرة مع مشتتات مبنية على أخطاء مفاهيمية شائعة.
+- جدول مصفوفة تشخيص الفجوات (Diagnostic Gap Matrix): رقم السؤال | المهارة القبلية | سبب الخطأ المتوقع | نوع الفجوة | مستوى التمكن (متقن / يحتاج دعم / حرج).
+- الخطة العلاجية والتدخلات التدريسية المباشرة للمعلم.`;
     } else if (fw === 'map_growth') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: مَقَايِيسُ التَّقَدُّمِ الدَّوْلِيَّةِ (MAP Growth / RIT Benchmarks).
-الْهَدَفُ التَّرْبَوِيُّ: اخْتِبَارٌ مُتَدَرِّجٌ صُعُوبِيّاً مُعَيَّرٌ وِفْقَ نِطَاقَاتِ RIT Score Bands (مِنَ الْمُسْتَوَى التَّأْسِيسِيِّ إِلَى الْمُتَقَدِّمِ).
-عَنَاصِرُ الْإِطَارِ:
-- تَصْنِيفُ كُلِّ سُؤَالٍ حَسَبَ نِطَاقِ RIT الْمُسْتَهْدَفِ وَمُؤَشِّرِ النُّمُوِّ.
-- مَصْفُوفَةُ نِطَاقَاتِ الرِّيت (RIT Proficiency Bands Matrix): دُونَ الْمُسْتَوَى | قَرِيبٌ مِنَ الْمُسْتَوَى | فِي الْمُسْتَوَى | مُتَفَوِّقٌ.
-- خُطَّةُ تَفْرِيدِ التَّعَلُّمِ وَالتَّمَايُزِ بِنَاءً عَلَى نَتَائِجِ MAP Growth.`;
+      frameworkDetails = `الإطار المعتمد: مقاييس التقدم الدولية (MAP Growth / RIT Benchmarks).
+الهدف التربوي: اختبار متدرج الصعوبة معاير وفق نطاقات RIT Score Bands (من التأسيسي إلى المتقدم).
+عناصر الإطار:
+- تصنيف كل سؤال حسب نطاق RIT المستهدف ومؤشر النمو.
+- مصفوفة نطاقات RIT: دون المستوى | قريب من المستوى | في المستوى | متفوق.
+- خطة تفريد التعلم والتمايز بناءً على نتائج MAP Growth.`;
     } else if (fw === 'ib_criteria' || fw === 'ib') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: مَعَايِيرُ تَقْيِيمِ الْبَكَالُورْيَا الدَّوْلِيَّةِ (IB Assessment Criteria A, B, C, D).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ كَفَايَاتِ الطَّالِبِ التَّحْلِيلِيَّةِ وَالتَّنْظِيمِيَّةِ وَاللُّغَوِيَّةِ وِفْقَ سَلَالِمِ IB (من 1 إلى 8 دَرَجَاتٍ):
-- الْمِعْيَارُ أ (Criterion A: Analysing / التَّحْلِيلُ).
-- الْمِعْيَارُ ب (Criterion B: Organising / التَّنْظِيمُ).
-- الْمِعْيَارُ ج (Criterion C: Producing Text / إِنْتَاجُ النَّصِّ وَالْمُحْتَوَى).
-- الْمِعْيَارُ د (Criterion D: Using Language / اسْتِخْدَامُ اللُّغَةِ).
-عَنَاصِرُ الْإِطَارِ:
-- أَسْئِلَةٌ مُصَنَّفَةٌ صَرَاحَةً تَحْتَ كُلِّ مِعْيَارٍ مَعَ سُلَّمِ تَقْدِيرٍ لَفْظِيٍّ شَامِلٍ (IB Analytical Rubric 1-8).`;
+      frameworkDetails = `الإطار المعتمد: معايير تقييم البكالوريا الدولية (IB Assessment Criteria A, B, C, D).
+الهدف التربوي: قياس الكفايات التحليلية والتنظيمية والإنتاجية واللغوية وفق سلالم IB (من 1 إلى 8 درجات):
+- المعيار A: التحليل والمعرفة | المعيار B: التنظيم والاستقصاء | المعيار C: إنتاج المحتوى ومعالجة البيانات | المعيار D: استخدام اللغة والتفكير الناقد.
+- تصنيف الأسئلة صراحة تحت كل معيار مع سلم تقدير تحليلي (IB Analytical Rubric 1-8).`;
     } else if (fw === 'cambridge_igcse') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: مَعَايِيرُ كَامْبِرِيدْج وَإِدِكْسِل الدَّوْلِيَّةُ (Cambridge IGCSE & Checkpoint Mark Scheme).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ أَهْدَافِ التَّقْيِيمِ الثَّلَاثَةِ:
-- AO1: الْمَعْرِفَةُ وَالْفَهْمُ الصَّرِيحُ (Knowledge & Understanding).
-- AO2: التَّحْلِيلُ وَالتَّفْسِيرُ وَالتَّطْبِيقُ (Analysis & Interpretation).
-- AO3: التَّقْيِيمُ وَالِاسْتِنْتَاجُ وَإِبْدَاءُ الرَّأْيِ (Evaluation & Critical Judgement).
-عَنَاصِرُ الْإِطَارِ:
-- جَدْوَلُ مُوَاصَفَاتِ كَامْبِرِيدْج (Mark Scheme Grid) يُحَدِّدُ مُخَصَّصَاتِ الدَّرَجَاتِ لِكُلِّ سُؤَالٍ مَعَ مَعَايِيرِ قَبُولِ الْإِجَابَاتِ.`;
+      frameworkDetails = `الإطار المعتمد: معايير كامبريدج وإدكسل الدولية (Cambridge IGCSE & Checkpoint Mark Scheme).
+أهداف التقييم: AO1 (المعرفة والفهم الصريح)، AO2 (التحليل والتفسير والتطبيق)، AO3 (التقييم والاستنتاج والنقد).
+- جدول مواصفات كامبريدج (Mark Scheme Grid) يحدد الدرجات ومعايير قبول الإجابات.`;
     } else if (fw === 'us_common_core') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: الْمَعَايِيرُ الْأَمْرِيكِيَّةُ الْمُشْتَرَكَةُ (US Common Core / CCSS Standards).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ مَعَايِيرِ الْقِرَاءَةِ وَالْكِتَابَةِ وَالرِّيَاضِيَّاتِ وِفْقَ مُسْتَوَيَاتِ عُمْقِ الْمَعْرِفَةِ (Webb's DOK Levels 1-4):
-- تَصْنِيفُ كُلِّ سُؤَالٍ وِفْقَ كُودِ الْمِعْيَارِ الدَّقِيقِ (CCSS Strand Code).
-- مَصْفُوفَةُ تَوَافُقِ الْمَعَايِيرِ (CCSS Standards Crosswalk Matrix).`;
+      frameworkDetails = `الإطار المعتمد: المعايير الأمريكية المشتركة (US Common Core / CCSS Standards) ومستويات عمق المعرفة (Webb's DOK 1-4).
+- تصنيف كل سؤال وفق كود المعيار الدقيق (CCSS Strand Code) ومستوى DOK.
+- مصفوفة توافق المعايير (CCSS Standards Crosswalk Matrix).`;
     } else if (fw === 'cefr_languages' || fw === 'cefr') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: الْإِطَارُ الْأُورُوبِّيُّ الْمَرْجِعِيُّ لِلُّغَاتِ (CEFR Framework A1 - C2).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ الْكَفَايَاتِ اللُّغَوِيَّةِ التَّوَاصُلِيَّةِ:
-- الْمُسْتَوَى التَّأْسِيسِيُّ (A1 / A2) | الْمُسْتَوَى الْمُسْتَقِلُّ (B1 / B2) | مُسْتَوَى الْإِتْقَانِ وَالْكَمَالِ (C1 / C2).
-- جَدْوَلُ تَصْنِيفِ الْكَفَايَاتِ الْمُعْجَمِيَّةِ وَالنَّحْوِيَّةِ وَالِاسْتِيعَابِيَّةِ.`;
+      frameworkDetails = `الإطار المعتمد: الإطار الأوروبي المرجعي للغات (CEFR Framework A1 - C2).
+- قياس الكفايات اللغوية التواصلية (المستوى التأسيسي A1/A2، المستقل B1/B2، المتقن C1/C2).
+- جدول تصنيف الكفايات المعجمية والنحوية والاستيعابية.`;
     } else if (fw === 'pirls_pisa') {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: الْمَعَايِيرُ الدَّوْلِيَّةُ لِلْقِرَاءَةِ وَالْعُلُومِ (PIRLS / PISA Aligned Literacy).
-الْهَدَفُ التَّرْبَوِيُّ: قِيَاسُ مَهَارَاتِ التَّفْكِيرِ الْعُلْيَا وَحَلِّ الْمُشْكِلَاتِ فِي سِيَاقَاتِ الْحَيَاةِ الْوَاقِعِيَّةِ:
-- الِاسْتِرْجَاعُ وَالْوُصُولُ إِلَى الْمَعْلُومَاتِ الصَّرِيحَةِ.
-- الِاسْتِدْلَالُ الْمُبَاشِرُ وَالِاسْتِنْبَاطُ.
-- تَفْسِيرُ وَدَمْجُ الْأَفْكَارِ وَالْمَعْلُومَاتِ.
-- فَحْصُ وَتَقْيِيمُ الْمُحْتَوَى وَاللُّغَةِ وَالْعَنَاصِرِ النَّصِّيَّةِ.
-- مَصْفُوفَةُ مُؤَشِّرَاتِ PISA/PIRLS الدَّوْلِيَّةِ.`;
+      frameworkDetails = `الإطار المعتمد: المعايير الدولية للقراءة والعلوم (PIRLS / PISA Aligned Literacy).
+- قياس الاسترجاع الصريح، الاستدلال المباشر، تفسير ودمج الأفكار، وفحص وتقييم المحتوى في سياقات واقعية.
+- مصفوفة مؤشرات PISA/PIRLS الدولية.`;
+    } else if (fw === 'bloom') {
+      frameworkDetails = `الإطار المعتمد: هرم بلوم المعرفي المعدّل (Revised Bloom's Taxonomy).
+- توزيع متدرج للأسئلة عبر المستويات الستة: التذكر، الفهم، التطبيق، التحليل، التقويم، والابتكار.
+- جدول مواصفات هرم بلوم يربط كل سؤال بمستواه المعرفي ومؤشر الأداء.`;
     } else if (fw === 'abt') {
       const isArabicA = settings.abtTrack !== 'arabic-b';
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: اخْتِبَارُ الْقِيَاسِ الْمِعْيَارِيِّ لِلُّغَةِ الْعَرَبِيَّةِ (ABT - Arabic Benchmark Test) - مَسَارُ: ${
-        isArabicA ? 'Arabic A (لِلنَّاطِقِينَ بِاللُّغَةِ الْعَرَبِيَّةِ)' : 'Arabic B (لِغَيْرِ النَّاطِقِينَ بِهَا)'
+      frameworkDetails = `الإطار المعتمد: اختبار القياس المعياري للغة العربية (ABT - Arabic Benchmark Test) - مسار: ${
+        isArabicA ? 'Arabic A (للناطقين باللغة العربية)' : 'Arabic B (لغير الناطقين بها)'
       }.
-أَقْسَامُ الِاخْتِبَارِ: فَهْمُ الْمَقْرُوءِ، قَوَاعِدُ اللُّغَةِ وَالتَّرَاكِيبُ، التَّطْبِيقُ الْبَلَاغِيُّ، مَصْفُوفَةُ نَوَاتِجِ التَّعَلُّمِ، وَسُلَّمُ التَّقْدِيرِ.`;
+أقسام الاختبار: فهم المقروء، قواعد اللغة والتراكيب، التطبيق الأسلوبي/البلاغي، مصفوفة نواتج التعلم، وسلم التقدير.`;
     } else {
-      frameworkDetails = `الْإِطَارُ الْمُعْتَمَدُ: مَعَايِيرُ خَاصَّةٌ حَدَّدَهَا الْمُعَلِّمُ:
-"""\n${settings.customStandards || 'نَوَاتِجُ التَّعَلُّمِ الْمِعْيَارِيَّةُ لِلْمَنْهَجِ'}\n"""`;
+      frameworkDetails = `الإطار المعتمد: معايير خاصة حددها المعلم:
+"""\n${settings.customStandards || 'نواتج التعلم المعيارية للمنهج'}\n"""`;
     }
 
-    const subCriteriaText = settings.selectedSubCriteria && settings.selectedSubCriteria.length > 0
-      ? `\nالْمَعَايِيرُ وَالْمُؤَشِّرَاتُ الْفَرْعِيَّةُ التَّخَصُّصِيَّةُ الْمُخْتَارَةُ مِنَ الْمُعَلِّمِ (يَجِبُ التَّرْكِيزُ عَلَيْهَا فِي الْأَسْئِلَةِ):\n${settings.selectedSubCriteria.map((c) => `- ${c}`).join('\n')}`
-      : '';
+    const subCriteriaText =
+      Array.isArray(settings.selectedSubCriteria) && settings.selectedSubCriteria.length > 0
+        ? `\nالمعايير والمؤشرات الفرعية المختارة من المعلم (إلزامي تغطيتها في الأسئلة):\n${settings.selectedSubCriteria.map((c: string) => `- ${c}`).join('\n')}`
+        : '';
 
     const teacherCustomStandardsText = settings.customStandards?.trim()
-      ? `\nمَعَايِيرُ إِضَافِيَّةٌ خَاصَّةٌ مَكْتُوبَةٌ بِمَعْرِفَةِ الْمُعَلِّمِ (تَضْمِينٌ إِجْبَارِيٌّ):\n"""\n${settings.customStandards.trim()}\n"""`
+      ? `\nمعايير إضافية كتبها المعلم (إلزامي تضمينها):\n"""\n${settings.customStandards.trim()}\n"""`
       : '';
 
     return `${ctx}${sourceDirective}${formatDirectiveAr}
-المطلوب: توليد "اختبار معياري / تشخيصي متكامل" حول موضوع «${settings.lessonTitle || 'المحتوى المحدد'}» باللغة العربية الفصيحة السليمة على شكل HTML احترافي جاهز للعرض والطباعة (من 10 إلى 12 سؤالاً معيراً)، معدّ بميزان خبير اللغة العربية ومعاير تماماً للمرحلة العمرية لـ (${settings.grade || 'الصف المختار'}).
-قاعدة التدقيق النحوي والالتزام بالموضوع: يجب أن تدور جميع الأسئلة حصراً حول الموضوع المطلوب (${settings.lessonTitle || 'المحتوى المرفق'})، مع فحص كل سؤال وشاهد لغوي نحوياً قبل اعتماده والتأكد من صحة الإعراب والضبط الوظيفي وملاءمة المستوى لعمر الطالب.
+المطلوب: توليد "اختبار معياري / تشخيصي متكامل" يحتوي على ${targetCount} سؤالاً حول موضوع «${settings.lessonTitle || 'المحتوى المحدد'}»${termLabel ? ` (${termLabel})` : ''} في مادة (${settings.subject || 'المادة المحددة'}) للصف (${settings.grade || 'الصف المختار'}) بصيغة HTML احترافي جاهز للعرض والطباعة.
+قاعدة الالتزام بالموضوع والدقة: يجب أن تدور جميع الأسئلة حصراً حول الموضوع المطلوب والمادة المحددة${domain === 'arabic' ? ' مع ضبط أواخر الكلمات والشواهد النحوية بدقة' : ' بدقة علمية وتربوية تامة'}.
 تفاصيل الإطار المعياري المستهدف:
 ${frameworkDetails}
 ${subCriteriaText}
 ${teacherCustomStandardsText}
 
 الهيكل الإلزامي للمخرج (HTML Structure):
-1. ترويسة الاختبار المعياري (Assessment Header): بيانات المادة، الصف، نوع الإطار المعياري، زمن الاختبار، والدرجة الكلية.
-2. نص الانطلاق / المادة المصدرية (Stimulus Text): في إطار بصري مميز مع ضبط أواخر الكلمات الإعرابية بدقة.
-3. بنك الأسئلة المعيارية (Item Bank): كل سؤال مكتوب بوضوح وموضح بجانبه اسم المعيار المقاس ومستواه المعرفي.
-4. مصفوفة مؤشرات الأداء والتحليل المعياري (Rubric & Standards Assessment Matrix):
-   جدول رسمي للإشراف التربوي يشمل الأعمدة:
-   (رقم السؤال | كود واسم المعيار المستهدف | مستوى التفكير / عمق المعرفة | مؤشر الأداء المعياري ودرجة الإتقان | الإجراء التدريسي والخطة العلاجية المقترحة عند الخطأ).
-5. الخطة العلاجية والتدخلات التدريسية المباشرة (Remediation & Enrichment Plan).
-6. نموذج الإجابات النموذجية وسلم التقدير اللفظي (Answer Key & Scoring Rubrics) بصيغة واضحة ودقيقة: "1 - (ب) [نص الخيار]: [التعليل]".
-تنبيه مهم للسرعة والدقة: لا تكتب كود QTI XML يدوياً في نهاية الرد (سيتم توليد حزمة QTI ZIP تلقائياً وبدقة 100% من جدول الأسئلة ونموذج الإجابة أعلاه).
-استخدم وسوم HTML القياسية فقط: <h1>, <h2>, <h3>, <p>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <ul>, <li>, <strong>, <ol>, <blockquote>, <div>.
-لا تستخدم وسوم <html> أو <body> أو <style>.`;
+1. ترويسة الاختبار المعياري (Assessment Header): بيانات المادة، الصف، ${termLabel ? `الفصل الدراسي (${termLabel})، ` : ''}نوع الإطار المعياري، عدد الأسئلة (${targetCount})، زمن الاختبار، والدرجة الكلية.
+2. نص الانطلاق / السياق العلمي (Stimulus Text): في إطار بصري مميز مناسب للمادة والموضوع.
+3. بنك الأسئلة المعيارية (Item Bank — ${targetCount} سؤالاً بالضبط): كل سؤال مكتوب بوضوح وموضح بجانبه كود/اسم المعيار المقاس ومستواه المعرفي.
+4. مصفوفة مؤشرات الأداء والتحليل المعياري (Standards & Assessment Matrix):
+   جدول رسمي يشمل الأعمدة: (رقم السؤال | كود واسم المعيار المستهدف | مستوى التفكير / DOK | مؤشر الإتقان | الإجراء العلاجي المقترح عند الخطأ).
+5. الخطة العلاجية والإثرائية المباشرة للمعلم.
+6. نموذج الإجابات النموذجية والتعليل (Answer Key & Scoring Rubrics) بصيغة واضحة: "1 - (ب) [نص الخيار]: [التعليل العلمي/التربوي]".
+تنبيه: لا تكتب كود QTI XML يدوياً في نهاية الرد (المنصة تولّد حزمة QTI ZIP تلقائياً).
+استخدم وسوم HTML القياسية فقط دون <html> أو <body> أو <style> ودون ماركداون.${teacherOverrideFooterAr}`;
   } else {
     let frameworkDetails = '';
     if (fw === 'diagnostic_gap' || fw === 'diagnostic') {
       frameworkDetails = `Framework: Diagnostic Assessment & Learning Gap Analysis.
 Key Components:
 1. Stimulus / Context text.
-2. Diagnostic Item Bank (prerequisite skills testing with diagnostic distractors).
-3. Diagnostic Gap Matrix (Item # | Prerequisite Skill | Error Cause | Severity: Mastered / Needs Support / Critical Gap).
-4. Targeted Remediation Action Plan for the teacher.
-5. Answer Key & Scoring Guide.`;
+2. Diagnostic Item Bank (prerequisite skills testing with misconception-based distractors).
+3. Diagnostic Gap Matrix (Item # | Prerequisite Skill | Likely Misconception | Severity: Mastered / Needs Support / Critical Gap).
+4. Targeted Remediation Action Plan for the teacher.`;
     } else if (fw === 'map_growth') {
       frameworkDetails = `Framework: MAP Growth / RIT Benchmarks.
 Key Components:
 1. Calibrated items aligned with RIT score bands (from Below Basic to Advanced).
 2. Competency and Growth Indicator tagged per question.
-3. RIT Proficiency Bands Matrix (Low, Low Average, Average, High Average, High).
-4. Differentiated instructional strategy for each band.
-5. Answer Key & Rationale.`;
+3. RIT Proficiency Bands Matrix (Low, Low Average, Average, High Average, High) and differentiated instruction plan.`;
     } else if (fw === 'ib_criteria' || fw === 'ib') {
       frameworkDetails = `Framework: IB Assessment Criteria (MYP / DP Criteria A, B, C, D with 1-8 Rubrics).
 Key Components:
-1. Items grouped explicitly under Criteria:
-   - Criterion A: Analysing
-   - Criterion B: Organising
-   - Criterion C: Producing Text / Content
-   - Criterion D: Using Language
-2. Comprehensive 1-8 achievement level descriptors (Analytical Rubrics).
-3. Exemplars and benchmark descriptors.`;
+1. Items explicitly tagged under Criteria A (Analysing), B (Organising), C (Producing), D (Using Language/Reflection).
+2. Comprehensive 1-8 achievement level descriptors (Analytical Rubrics).`;
     } else if (fw === 'cambridge_igcse') {
       frameworkDetails = `Framework: Cambridge IGCSE & Checkpoint Mark Scheme.
 Key Components:
 1. Assessment Objectives: AO1 (Knowledge & Understanding), AO2 (Analysis & Application), AO3 (Evaluation & Judgment).
-2. Official Cambridge-style Mark Scheme Table with grade boundaries and criteria for award of marks.`;
+2. Official Cambridge-style Mark Scheme Table with grade boundaries and acceptance criteria.`;
     } else if (fw === 'us_common_core') {
       frameworkDetails = `Framework: US Common Core (CCSS Standards) & Webb's Depth of Knowledge (DOK 1-4).
 Key Components:
 1. Tag each item with specific CCSS strand code and DOK level.
-2. CCSS Standards Alignment Crosswalk Table.
-3. Formative performance rubric.`;
+2. CCSS Standards Alignment Crosswalk Table.`;
     } else if (fw === 'cefr_languages' || fw === 'cefr') {
       frameworkDetails = `Framework: CEFR Framework (Levels A1 to C2).
 Key Components:
@@ -1262,9 +1308,14 @@ Key Components:
     } else if (fw === 'pirls_pisa') {
       frameworkDetails = `Framework: PIRLS / PISA Aligned Reading Literacy & Higher-Order Problem Solving.
 Key Components:
-1. Authentic multi-paragraph stimulus text.
+1. Authentic stimulus text or real-world problem scenario.
 2. Cognitive processes: Retrieve Explicit Information, Straightforward Inferences, Interpret & Integrate, Examine & Evaluate.
-3. PISA proficiency scale matrix and holistic rubric.`;
+3. PISA proficiency scale matrix.`;
+    } else if (fw === 'bloom') {
+      frameworkDetails = `Framework: Revised Bloom's Taxonomy.
+Key Components:
+1. Balanced items progressing across Remembering, Understanding, Applying, Analyzing, Evaluating, and Creating.
+2. Bloom Specification Matrix mapping every question to its cognitive level and learning outcome.`;
     } else if (fw === 'abt') {
       frameworkDetails = `Framework: Language Benchmark Test (ABT Style).
 Key Components: Reading Comprehension, Language Mechanics, Standards Grid, and Assessment Rubric.`;
@@ -1272,56 +1323,98 @@ Key Components: Reading Comprehension, Language Mechanics, Standards Grid, and A
       frameworkDetails = `Framework: Custom Teacher Standards:"""\n${settings.customStandards || 'Align with lesson outcomes'}\n"""`;
     }
 
+    const subCriteriaEn =
+      Array.isArray(settings.selectedSubCriteria) && settings.selectedSubCriteria.length > 0
+        ? `\nTeacher-Selected Sub-Criteria (MUST be assessed):\n${settings.selectedSubCriteria.map((c: string) => `- ${c}`).join('\n')}`
+        : '';
+
+    const customStandardsEn = settings.customStandards?.trim()
+      ? `\nAdditional Teacher Custom Standards (Mandatory):\n"""\n${settings.customStandards.trim()}\n"""`
+      : '';
+
     return `${ctx}${sourceDirective}${formatDirectiveEn}
-Task: Generate a comprehensive "Standardized / Diagnostic Assessment" strictly in professional academic English formatted in clean HTML ready for display.
-Bypass Arabic diacritics rules. Use standard international terminology.
+Task: Generate a comprehensive "Standardized / Diagnostic Assessment" containing exactly ${targetCount} questions on «${settings.lessonTitle || 'the requested topic'}»${termLabel ? ` (${termLabel})` : ''} in (${settings.subject || 'Subject'}) for (${settings.grade || 'Grade'}) strictly in professional academic English formatted in clean HTML.
 Framework details:
 ${frameworkDetails}
+${subCriteriaEn}
+${customStandardsEn}
 
 Required HTML Structure:
-1. Assessment Header (Subject, Grade, Framework Type, Duration, Total Marks).
-2. Stimulus Text / Context (in an elegant container).
-3. Item Bank (each item clearly tagged with target standard / competency).
+1. Assessment Header (Subject, Grade, ${termLabel ? `Term: ${termLabel}, ` : ''}Framework Type, Total Questions: ${targetCount}, Duration, Total Marks).
+2. Stimulus Text / Context (in a clean container).
+3. Item Bank (${targetCount} questions, each tagged with target standard / competency).
 4. Standards Measurement or Learning Gap Matrix Table.
 5. Targeted Remediation Action Plan (Actionable classroom interventions).
 6. Official Answer Key & Analytical Rubric (formatted clearly as "1 - (B) [Option]: [Rationale]").
 Note: Do NOT output raw QTI XML — the QTI ZIP package is deterministically generated from the HTML items and answer key above.
-Use only standard HTML tags: <h1>, <h2>, <h3>, <p>, <table>, <thead>, <tbody>, <tr>, <th>, <td>, <ul>, <li>, <strong>, <ol>, <blockquote>, <div>.`;
+Use only standard HTML tags without <html>, <body>, <style>, or markdown fences.${teacherOverrideFooterEn}`;
   }
 }
 
 function buildBasePrompt(settings: any, outputType: string): string {
   const isAr = settings.contentLanguage === 'ar';
   const subjectGuidance = buildSubjectGuidance(settings, outputType);
-  const lmsTarget = settings.lmsTarget || 'sahlah_cypher';
+  const domain = detectSubjectDomain(settings.subject);
+  const expertPersona = buildDomainExpertPersona(settings.subject, isAr);
+  const termLabel = getTermLabel(settings.term, isAr);
 
   let customStandardsText = '';
-  if (settings.customStandards?.trim()) {
+  if (settings.customStandards?.trim() && outputType !== 'standardized-test') {
     customStandardsText = isAr
-      ? `\n- الْمَعَايِيرُ وَالْمُؤَشِّرَاتُ الْإِلْزَامِيَّةُ الْمُحَدَّدَةُ:\n"""\n${settings.customStandards.trim()}\n"""`
+      ? `\n- المعايير والمؤشرات الإلزامية المحددة:\n"""\n${settings.customStandards.trim()}\n"""`
       : `\n- Custom Standards/Outcomes to enforce:\n"""\n${settings.customStandards.trim()}\n"""`;
   }
 
   let teacherPromptText = '';
-  if (settings.teacherPrompt?.trim()) {
+  const mergedTeacherPrompt = [
+    settings.teacherPrompt?.trim(),
+    outputType === 'worksheet' &&
+    settings.worksheetSettings?.teacherCustomPrompt?.trim() &&
+    settings.worksheetSettings.teacherCustomPrompt.trim() !== settings.teacherPrompt?.trim()
+      ? settings.worksheetSettings.teacherCustomPrompt.trim()
+      : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  if (mergedTeacherPrompt) {
     teacherPromptText = isAr
-      ? `\n\n⚠️ تَوْجِيهَاتٌ وَمُتَطَلَّبَاتٌ خَاصَّةٌ جِدّاً مِنَ الْمُعَلِّمِ (أَوْلَوِيَّةٌ قُصْوَى وَالْتِزَامٌ إِجْبَارِيٌّ 100%):\n"""\n${settings.teacherPrompt.trim()}\n"""\nقَاعِدَةٌ صَارِمَةٌ: هَذِهِ التَّوْجِيهَاتُ كَتَبَهَا الْمُعَلِّمُ بِنَفْسِهِ لِتَحْدِيدِ مَا يُرِيدُهُ بِدِقَّةٍ. يَجِبُ عَلَيْكَ الِالْتِزَامُ التَّامُّ وَالْحَرْفِيُّ بِكُلِّ مَا وَرَدَ فِيهَا، وَتَقْدِيمُهَا عَلَى أَيِّ خِيَارَاتٍ افْتِرَاضِيَّةٍ أَوْ نَمَطِيَّةٍ.`
-      : `\n\n⚠️ SPECIAL TEACHER INSTRUCTIONS (STRICT HIGHEST PRIORITY - 100% MANDATORY):\n"""\n${settings.teacherPrompt.trim()}\n"""\nStrict rule: These instructions were explicitly provided by the teacher. You MUST strictly comply with every single requirement, constraint, or emphasis mentioned here above any default options.`;
+      ? `\n\n⚠️ توجيهات ومتطلبات خاصة من المعلم (أولوية قصوى والتزام إجباري 100%):\n"""\n${mergedTeacherPrompt}\n"""\nقاعدة صارمة: هذه التوجيهات كتبها المعلم بنفسه لتحديد ما يريده بدقة. يجب عليك الالتزام الحرفي والتام بكل ما ورد فيها، وتقديمها على أي خيارات افتراضية أو نمطية في القالب أدناه (سواء طلب عدداً مختلفاً من الأسئلة، أو نوعاً محدداً، أو محوراً معيناً).`
+      : `\n\n⚠️ SPECIAL TEACHER INSTRUCTIONS (STRICT HIGHEST PRIORITY - 100% MANDATORY):\n"""\n${mergedTeacherPrompt}\n"""\nStrict rule: These instructions were explicitly provided by the teacher. You MUST strictly comply with every requirement, count, format, or emphasis mentioned here above any default template rule below.`;
   }
 
+  const teacherOverrideFooterAr = mergedTeacherPrompt
+    ? `\n\nتأكيد نهائي: التزم حرفياً بتوجيهات المعلم الخاصة المذكورة في بداية الطلب وقدّمها على أي افتراضات قالبية.`
+    : '';
+  const teacherOverrideFooterEn = mergedTeacherPrompt
+    ? `\n\nFinal Confirmation: Strictly obey all custom teacher instructions stated above over any default template settings.`
+    : '';
+
+  const topicDisplayAr = settings.lessonTitle?.trim()
+    ? `«${settings.lessonTitle.trim()}»`
+    : 'الموضوع المستخرج من توجيهات المعلم أو الملفات المرفقة';
+  const topicDisplayEn = settings.lessonTitle?.trim()
+    ? `"${settings.lessonTitle.trim()}"`
+    : 'the topic derived from teacher instructions or attached source files';
+
   if (isAr) {
-    const ctx = `أنت خبير أكاديمي متخصص في اللغة العربية والنحو والصرف وبناء المناهج والاختبارات التربوية لأكاديمية سهلة الدولية ومدرسة الفرقان العالمية، تصوغ كل محتوى وسؤال بدقة خبير اللغة والقياس والتقويم، وتراعي بصرامة المرحلة العمرية والصف الدراسي المختار.
+    const languageRuleAr =
+      domain === 'arabic'
+        ? 'استخدم عربية فصيحة سليمة خالية من أي خطأ نحوي أو صرفي أو إملائي، واضبط أواخر الكلمات الإعرابية والشواهد النحوية بدقة (دون إثقال بالتشكيل الكامل على كل حرف من النص العادي).'
+        : 'استخدم لغة عربية علمية فصيحة وواضحة ومباشرة خالية من الأخطاء العلمية واللغوية (دون تشكيل على كل حرف)، والتزم بمصطلحات المادة الدراسية المختارة بدقة.';
 
-قاعدة لغوية ونحوية صارمة:
-يجب الالتزام الحصري بموضوع الدرس المطلوب («${settings.lessonTitle || 'حسب المحتوى المرفق'}»)، وأن تخلو جميع الأسئلة والشواهد والخيارات من أي خطأ نحوي أو صرفي أو إملائي أو خلط بين الأبواب النحوية، مع استخدام عربية فصيحة سليمة وضبط أواخر الكلمات الإعرابية والشواهد النحوية فقط (دون إثقال بالتشكيل الكامل على كل حرف من النص العادي لسرعة الإنتاج وسلاسة القراءة).
+    const ctx = `أنت ${expertPersona} لأكاديمية سهلة الدولية ومدرسة الفرقان العالمية، وتراعي بصرامة المادة الدراسية والمرحلة العمرية والصف الدراسي المختار.
 
-معلومات الدرس:
-- المادة: ${settings.subject || 'غير محدد'}
+قاعدة الالتزام الصارم بطلب المعلم:
+يجب الالتزام الحصري بموضوع الطلب (${topicDisplayAr}) وبمادة (${settings.subject || 'المادة المحددة'}) وبصف (${settings.grade || 'الصف المختار'}). ${languageRuleAr}
+
+معلومات الطلب:
+- المادة الدراسية: ${settings.subject || 'غير محدد'}
 - الصف الدراسي: ${settings.grade || 'غير محدد'}
 - مدة الدرس: ${settings.duration || 'غير محدد'}
 - مستوى الطلاب: ${settings.studentLevel || 'غير محدد'}
 - اسم المعلم: ${settings.teacherName || 'غير محدد'}
-- عنوان الدرس: ${settings.lessonTitle || 'سيتم استنتاجه من المحتوى'}
+- عنوان الدرس / الموضوع: ${settings.lessonTitle?.trim() || 'يُستنتج بدقة من توجيهات المعلم أو الملفات المرفقة'}${termLabel ? `\n- الفصل الدراسي: ${termLabel}` : ''}
 ${subjectGuidance}
 ${customStandardsText}
 ${teacherPromptText}`;
@@ -1337,14 +1430,15 @@ ${teacherPromptText}`;
         const subj = settings.subject || '—';
         const grd = settings.grade || '—';
         const dur = settings.duration || '—';
-        const title = settings.lessonTitle || '—';
+        const title = settings.lessonTitle?.trim() || 'يُستنتج من المحتوى المرفق';
 
         return `${ctx}
-المطلوب: توليد "خطة درس أسبوعية معتمدة" احترافية ومكثفة تربوياً تطابق النموذج الرسمي لأكاديمية سهلة الدولية ومدارس الفرقان، بلغة عربية فصيحة وسليمة (بدون تشكيل على كل حرف؛ اضبط أواخر الكلمات والشواهد النحوية فقط).
+المطلوب: توليد "خطة درس أسبوعية معتمدة" احترافية ومكثفة تربوياً حول موضوع (${topicDisplayAr}) تطابق النموذج الرسمي لأكاديمية سهلة الدولية ومدارس الفرقان.
 
 قواعد الصياغة للسرعة والجودة:
 - ممنوع أي مقدمات حوارية أو رموز ماركداون (\`\`\` أو ### أو **). ابدأ فوراً بجدول الترويسة.
-- استخدم HTML نظيفاً ومختصر التنسيقات (الجداول منسّقة تلقائياً في CSS) واكتب كل بند بإيجاز تربوي عملي مباشر (2-3 سطور مركزة لكل خلية).
+- استخدم HTML نظيفاً ومختصر التنسيقات (الجداول منسّقة تلقائياً في CSS) واكتب كل بند بإيجاز تربوي عملي مباشر ومرتبط فعلياً بموضوع الدرس (${topicDisplayAr}) وبمادة (${subj}) وبمستوى طلاب (${settings.studentLevel || 'متوسط'}).
+- وزّع أزمنة خطوات الدرس بحيث يساوي مجموعها الزمن المحدد للحصة (${dur}).
 
 الهيكل الرسمي المعتمد:
 1. جدول الترويسة (2 صفوف × 4 خلايا):
@@ -1367,10 +1461,10 @@ ${teacherPromptText}`;
 1. عنوان الدرس: ${title}
 2. التاريخ: ${todayDate}
 3. مدة الدرس: ${dur}
-4. الأهداف: 4 أهداف سلوكية قابلة للقياس (معرفي، مهاري، تحليلي، وجداني).
-5. المعايير: المعايير التعليمية المعتمدة للمادة مع الكود.
-6. القيم الإسلامية والوطنية: ربط تربوي أصيل مع شاهد.
-7. المصادر - تطبيق التكنولوجيا: الكتاب المدرسي، LMS، وأدوات تفاعلية (Wordwall / Kahoot).
+4. الأهداف: 4 أهداف سلوكية قابلة للقياس ومرتبطة مباشرة بـ ${topicDisplayAr} (معرفي، مهاري، تحليلي، وجداني).
+5. المعايير: المعايير التعليمية المعتمدة لمادة (${subj}) للصف (${grd}).
+6. القيم الإسلامية والوطنية: ربط تربوي أصيل بالموضوع.
+7. المصادر - تطبيق التكنولوجيا: الكتاب المدرسي، LMS، وأدوات تفاعلية مناسبة للمادة.
 8. المهارات الحياتية: التفكير الناقد، التواصل، العمل الجماعي، والتعلم الذاتي.
 
 <div class="page-break"></div>
@@ -1378,25 +1472,24 @@ ${teacherPromptText}`;
 
 3. جدول خطوات الدرس (4 أعمدة: النشاط | المدة الزمنية | الوصف | أساليب التقييم):
 - صف الرأس بخلفية #1e293b ونص أبيض، وعمود "النشاط" بـ style="background:#13748e;color:#fff;font-weight:bold;".
-- الصفوف الستة (بإجراءات عملية مركزة):
-1. النشاط التحفيزي (5-7 دقائق)
-2. الشرح المباشر (15-20 دقيقة) — النمذجة (I Do) مع أمثلة مضبوطة نحوياً
-3. التطبيق الموجه (10-15 دقيقة) — عمل تعاوني (We Do)
-4. العمل الفردي (10-15 دقيقة) — تطبيق مستقل (You Do)
-5. تذكرة الخروج (5 دقائق) — سؤال إغلاق قياسي
+- الصفوف الستة (بإجراءات عملية مركزة ومرتبطة بمادة ${subj} وموضوع ${topicDisplayAr}):
+1. النشاط التحفيزي
+2. الشرح المباشر — النمذجة (I Do) مع أمثلة علمية/منهجية دقيقة من صميم الدرس
+3. التطبيق الموجه — عمل تعاوني (We Do)
+4. العمل الفردي — تطبيق مستقل (You Do)
+5. تذكرة الخروج — سؤال إغلاق قياسي مباشر على هدف الدرس
 6. التقييم (الواجبات والاختبارات والتقييم التكويني)
 
 <div class="page-break"></div>
 
 4. جدول التمايز وملاحظات المعلم (صفان بعمودين: الأول style="background:#13748e;color:#fff;font-weight:bold;width:22%;"):
 - التمايز: دعم المتعثرين، مهام المتوسطين، إثراء المتفوقين، وأنماط التعلم.
-- ملاحظات المعلم الشخصية للدرس: نقاط القوة، الأخطاء الشائعة ومعالجتها، وإدارة الوقت.`;
+- ملاحظات المعلم الشخصية للدرس: نقاط القوة، الأخطاء الشائعة في هذا الموضوع ومعالجتها، وإدارة الوقت.${teacherOverrideFooterAr}`;
       }
 
       case 'worksheet': {
         const ws = settings.worksheetSettings || {};
-        const pageCount = ws.pageCount || 2;
-        const teacherNotes = ws.teacherCustomPrompt?.trim() || '';
+        const pageCount = Math.min(4, Math.max(1, Number(ws.pageCount) || 2));
         const standardsSel = ws.standardsSelection?.trim() || '';
         const themeStyle = ws.themeStyle || 'classic';
         const isAutoPilot = ws.aiAutoPilot !== false;
@@ -1410,75 +1503,126 @@ ${teacherPromptText}`;
           themeDirective = 'التنسيق المرئي: نمط أكاديمي كلاسيكي محكم يتضمن جداول وإطارات أنيقة.';
         }
 
+        const pageBreakDirective =
+          pageCount > 1
+            ? `لتوزيع المحتوى بدقة على ${pageCount} صفحات، ضع ${pageCount - 1} فواصل صفحات بين الأقسام بالصيغة التالية:\n<div class="page-break">--- فاصل صفحة (Page Break) ---</div>`
+            : 'اجمع ورقة العمل كاملة في صفحة واحدة مركزة ومناسبة للطباعة دون فواصل صفحات.';
+
         return `${ctx}
-المطلوب: توليد "ورقة عمل تفاعلية مبنية على هرم بلوم المعرفي" جاهزة للطباعة باللغة العربية الفصيحة (بدون تشكيل على كل حرف؛ اضبط أواخر الكلمات والشواهد النحوية فقط) على شكل HTML نظيف.
+المطلوب: توليد "ورقة عمل تفاعلية مبنية على هرم بلوم المعرفي" جاهزة للطباعة حول موضوع (${topicDisplayAr}) لمادة (${settings.subject || 'المادة المحددة'}) للصف (${settings.grade || 'الصف المختار'}) على شكل HTML نظيف.
 
 تخصيصات المعلم لورقة العمل:
-- عدد الصفحات المطلوبة: ${pageCount} صفحات.
+- عدد الصفحات المطلوبة: ${pageCount} ${pageCount === 1 ? 'صفحة' : 'صفحات'}.
+- مستوى الطلاب: ${settings.studentLevel || 'متوسط'}.
 ${themeDirective}
 ${standardsSel ? `- المعايير المستهدفة: ${standardsSel}` : ''}
-${teacherNotes ? `- توجيهات وملاحظات المعلم الإلزامية: """\n${teacherNotes}\n"""` : ''}
-${isAutoPilot ? '- نظام الطيار الآلي (AI AutoPilot): مفعل - وزّع الأسئلة والأنشطة بتدرج مثالي من التذكر حتى الابتكار.' : ''}
+${isAutoPilot ? '- نظام الطيار الآلي (AI AutoPilot): مفعل — وزّع الأسئلة والأنشطة بتدرج مثالي من التذكر حتى الابتكار.' : ''}
 
 هيكل ورقة العمل المتدرجة حسب هرم بلوم:
-1. ترويسة ورقة العمل (اسم الطالب، الصف، التاريخ، المادة، العنوان، الدرجة).
+1. ترويسة ورقة العمل (اسم الطالب، الصف، التاريخ، المادة، عنوان الدرس، الدرجة).
 2. القسم الأول - مستوى التذكر والفهم (Remembering & Understanding): استرجاع المفاهيم، اختيار من متعدد، صح أو خطأ مع التعليل، إكمال الفراغ.
-3. القسم الثاني - مستوى التطبيق والتحليل (Applying & Analyzing): مسائل وتدريبات تطبيقية، تحليل جمل أو فقرة، مقارنة في جدول، استنتاج.
-4. القسم الثالث - مستوى التقويم والابتكار (Evaluating & Creating): سؤال تفكير ناقد، تصويب خطأ مع التعليل، أو إنتاج لغوي إبداعي مناسب لعمر الطالب.
+3. القسم الثاني - مستوى التطبيق والتحليل (Applying & Analyzing): تدريبات ومسائل تطبيقية من صميم مادة (${settings.subject || 'المادة'})، مقارنة في جدول، استنتاج.
+4. القسم الثالث - مستوى التقويم والابتكار (Evaluating & Creating): سؤال تفكير ناقد، تصويب خطأ شائع مع التعليل، أو مهمة تطبيقية/إبداعية مناسبة لعمر الطالب وللمادة.
+5. مفتاح إجابات مختصر للمعلم في النهاية.
 
 فواصل الصفحات:
-لتوزيع المحتوى على ${pageCount} صفحات، ضع فاصل صفحة بين الأقسام بالصيغة التالية:
-<div class="page-break">--- فاصل صفحة (Page Break) ---</div>
+${pageBreakDirective}
 
-استخدم وسوم HTML فقط: <h1>, <h2>, <h3>, <p>, <table>, <tr>, <th>, <td>, <ul>, <li>, <strong>, <ol>, <div>.`;
+استخدم وسوم HTML فقط دون ماركداون: <h1>, <h2>, <h3>, <p>, <table>, <tr>, <th>, <td>, <ul>, <li>, <strong>, <ol>, <div>.${teacherOverrideFooterAr}`;
       }
 
       case 'slides': {
         const ps = settings.presentationSettings || {};
-        const slideCount = ps.slideCount || 10;
+        const slideCount = Math.min(20, Math.max(3, Number(ps.slideCount) || 8));
+        const depthMapAr: Record<string, string> = {
+          concise: 'موجز وسريع (3 نقاط قصيرة مركزة جداً لكل شريحة)',
+          detailed: 'تفصيلي متوازن (3-5 نقاط ثرية مع مثال تطبيقي في كل شريحة)',
+          comprehensive_script: 'شامل مع سيناريو شرح متكامل ومفصل للمعلم في كل شريحة',
+        };
+        const depthDirective = depthMapAr[ps.depthLevel || 'detailed'] || depthMapAr.detailed;
+        const outlineTitles: string[] = Array.isArray(ps.outlineTitles) ? ps.outlineTitles.filter(Boolean) : [];
+        const outlineDirective =
+          outlineTitles.length > 0
+            ? `\nخطة وعناوين الشرائح المعتمدة من المعلم (التزم بها بالترتيب الدقيق لكل شريحة من 1 إلى ${outlineTitles.length}):\n${outlineTitles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
+            : '';
 
         return `${ctx}
-المطلوب: توليد "عرض شرائح تقديمي حديث على طريقة GAMMA AI" باللغة العربية الفصيحة السليمة (بدون تشكيل على كل حرف؛ اضبط الشواهد النحوية فقط)، موزّع على ${slideCount} شرائح مركزة وجذابة.
+المطلوب: توليد "عرض شرائح تقديمي حديث على طريقة GAMMA AI" حول موضوع (${topicDisplayAr}) لمادة (${settings.subject || 'المادة'}) للصف (${settings.grade || 'الصف'})، موزّع على ${slideCount} شرائح بالضبط.
 
-مبادئ تصميم الشرائح (موجزة، سريعة القراءة، 3-5 نقاط مركزة لكل شريحة):
+تخصيصات العرض التقديمي:
+- عدد الشرائح الإلزامي: ${slideCount} شرائح بالضبط.
+- عمق المحتوى: ${depthDirective}.
+${ps.tone ? `- أسلوب العرض: ${ps.tone}.` : ''}${outlineDirective}
+
+مبادئ تصميم الشرائح:
 1. تنوع أنماط الشرائح: غلاف (hero)، مقارنة بعمودين (split)، شبكة 3 بطاقات (grid)، خطوات متسلسلة (timeline)، تحدي وتقويم (quiz)، وملخص ختامي (summary).
-2. الهيكل الدقيق لكل شريحة (حافظ على أسماء الكلاسات .slide و .slide-content و .teacher-notes مع تنسيق مختصر):
+2. الهيكل الدقيق لكل شريحة (حافظ على أسماء الكلاسات .slide و .slide-content و .teacher-notes):
 <div class="slide" data-slide-index="N" data-layout="hero|split|grid|timeline|quiz|summary" style="border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:20px;background:#fff;">
   <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:8px;margin-bottom:12px;">
     <h2 style="color:#0f172a;margin:0;font-size:1.3rem;">عنوان الشريحة</h2>
     <span style="background:#f0fdf4;color:#166534;padding:2px 10px;border-radius:10px;font-size:0.85em;font-weight:700;">الشريحة N من ${slideCount}</span>
   </div>
   <div class="slide-content">
-    <!-- محتوى الشريحة المركز (نقاط، أمثلة مضبوطة، أو جدول مقارن) -->
+    <ul><li>نقطة واضحة ومركزة...</li></ul>
   </div>
   <div class="teacher-notes" style="background:#f8fafc;border-right:4px solid #0284c7;padding:10px 14px;margin-top:12px;border-radius:8px;font-size:0.9em;">
-    <strong>🎙️ سيناريو المعلم:</strong> جملة أو جملتان موجزتان للشرح. <strong>❓ سؤال نقاش:</strong> سؤال تفاعلي للفصل.
+    <strong>🎙️ سيناريو المعلم:</strong> شرح عملي للمعلم. <strong>❓ سؤال نقاش:</strong> سؤال تفاعلي للفصل.
   </div>
 </div>
 
-استخدم وسوم HTML فقط بدون أي مقدمات أو ماركداون.`;
+استخدم وسوم HTML فقط بدون أي مقدمات أو ماركداون.${teacherOverrideFooterAr}`;
       }
 
-      case 'quiz': {
-        const subj = settings.subject || 'اللغة العربية';
-        const grd = settings.grade || 'الصف السادس';
-        const topic = settings.lessonTitle?.trim() || 'الدرس المحدد';
+      case 'quiz':
+      case 'qti-exam': {
+        const isFullBloom = outputType === 'qti-exam';
+        const subj = settings.subject || 'المادة الدراسية';
+        const grd = settings.grade || 'الصف المختار';
+        const topic = settings.lessonTitle?.trim() || 'الموضوع المحدد في المحتوى المرفق';
+        const isMixed = settings.questionFormat === 'mixed';
+        const defaultCount = isFullBloom ? 20 : 10;
+        const qCount = Math.min(50, Math.max(5, Number(settings.questionCount) || defaultCount));
+        const rationaleLabel = domain === 'arabic' ? 'التعليل النحوي والتربوي الدقيق' : 'التعليل العلمي والتربوي الدقيق';
+        const bloomSplit = isFullBloom
+          ? `\nتوزيع الأسئلة حسب هرم بلوم (${qCount} سؤالاً): 30% تذكر وفهم، 40% تطبيق وتحليل، 30% تقويم وتفكير عليا.`
+          : '';
+
+        if (isMixed) {
+          const mcqCount = Math.max(3, Math.round(qCount * 0.4));
+          const tfCount = Math.max(2, Math.round(qCount * 0.25));
+          const shortCount = Math.max(2, Math.round(qCount * 0.25));
+          const essayCount = Math.max(1, qCount - mcqCount - tfCount - shortCount);
+
+          return `${ctx}
+المطلوب حصرياً: توليد "${isFullBloom ? `امتحان بلوم الشامل المتنوع (${qCount} سؤالاً)` : `اختبار قصير شامل للأنواع المختلفة (${qCount} سؤالاً)`}" حول موضوع (${topicDisplayAr}) لمادة (${subj}) للصف (${grd})، بنمط (اختبار شامل متنوع — Comprehensive Mixed)، بصيغة HTML منسق وجاهز للطباعة.
+قاعدة الالتزام بالموضوع والتدقيق:
+- جميع الأسئلة يجب أن تقيس موضوع (${topicDisplayAr}) ومادة (${subj}) حصراً (وما ورد في الملفات المرفقة وتوجيهات المعلم).${bloomSplit}
+- ممنوع أي مقدمات حوارية أو رموز ماركداون (\`\`\` أو ### أو **). ابدأ فوراً بوسوم HTML التالية:
+
+1. عنوان الاختبار:
+<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">${isFullBloom ? 'امتحان بلوم الشامل المتنوع' : 'اختبار متنوع شامل'}: ${topic} (${subj} - ${grd})</h1>
+
+2. القسم الأول: أسئلة الاختيار من متعدد (${mcqCount} أسئلة في جدول HTML من 6 أعمدة: رقم السؤال | السؤال | أ | ب | ج | د)، مع خيار واحد صحيح فقط وتوزيع متوازن للإجابات بين أ، ب، ج، د.
+3. القسم الثاني: أسئلة الصواب والخطأ مع تصويب الخطأ (${tfCount} أسئلة في جدول منسق).
+4. القسم الثالث: أسئلة مقالية قصيرة واستيعابية/تطبيقية (${shortCount} أسئلة واضحة مع مساحة/توجيه للإجابة).
+5. القسم الرابع: مهمة تحليلية أو كتابية/تطبيقية عليا (${essayCount} ${essayCount === 1 ? 'سؤال' : 'أسئلة'}) مع جدول سلم تقدير لفظي مختصر (Rubric).
+6. القسم الخامس: نموذج الإجابة النموذجية والتعليل الكامل لجميع الأقسام (${rationaleLabel}).${isFullBloom ? '\n7. مصفوفة نواتج التعلم وجدول المواصفات في جدول منسق.' : ''}${teacherOverrideFooterAr}`;
+        }
 
         return `${ctx}
-المطلوب حصرياً: توليد "اختبار قصير شامل (10 أسئلة اختيار من متعدد)" حول موضوع «${topic}» فقط، باللغة العربية الفصيحة مع ضبط أواخر الكلمات الإعرابية والشواهد النحوية بدقة 100%، بصيغة HTML منسق وجاهز، مُراجع نحوياً بدقة خبير اللغة العربية ومُعاير تماماً للمرحلة العمرية لـ (${grd}).
+المطلوب حصرياً: توليد "${isFullBloom ? `امتحان بلوم الشامل (${qCount} سؤالاً اختيار من متعدد)` : `اختبار قصير شامل (${qCount} أسئلة اختيار من متعدد)`}" حول موضوع (${topicDisplayAr}) لمادة (${subj}) للصف (${grd})، بصيغة HTML منسق وجاهز، مُراجع علمياً ولغوياً بدقة خبير المادة ومُعاير تماماً للمرحلة العمرية لـ (${grd}).
 قاعدة الالتزام بالموضوع والتدقيق قبل الإخراج:
-- جميع الأسئلة العشرة يجب أن تقيس موضوع «${topic}» حصراً (وتوجيهات المعلم إن وُجدت)، وممنوع تماماً الانحراف إلى أي درس أو قاعدة أخرى لم تُطلب.
-- راجع كل سؤال وجملة شاهد نحوياً قبل كتابتها للتأكد من وجود الظاهرة المطلوبة فعلاً في الجملة، وصحة الإعراب، وسلامة المعنى، ومطابقة الفعل للفاعل، وملاءمة المفردات لعمر طلاب (${grd}).
-- قاعدة الخيار الصحيح الوحيد (إلزامية 100%): يجب أن يكون لكل سؤال خيار واحد صحيح فقط و3 خيارات خاطئة ومختلفة تماماً عن بعضها (يُحظر تكرار نفس الكلمة في خيارين، ويُحظر أن تصلح أكثر من إجابة للسؤال الواحد).
-- وزّع موضع الإجابة الصحيحة فعلياً داخل أعمدة الجدول (أ، ب، ج، د) بتوازن متنوع، وتأكد 100% أن الحرف المكتوب في نموذج الإجابة يطابق العمود الفعلي الذي وردت فيه الإجابة الصحيحة داخل الجدول.
-- نوّع في صياغة الجمل والأمثلة (لا تكرر نفس الجملة أو نفس التعليل الحرفي في كل الأسئلة).
-قاعدة ذهبية إلزامية: ممنوع تماماً أي كلام حواري أو مقدمات شخصية، وممنوع استخدام رموز ماركداون (\`\`\` أو ### أو **). ابدأ فوراً بوسوم HTML التالية:
+- جميع الأسئلة (${qCount} سؤالاً) يجب أن تقيس موضوع (${topicDisplayAr}) ومادة (${subj}) حصراً (وتوجيهات المعلم والملفات المرفقة إن وُجدت)، وممنوع الانحراف إلى أي درس آخر لم يُطلب.${bloomSplit}
+- قاعدة الخيار الصحيح الوحيد (إلزامية 100%): لكل سؤال خيار واحد صحيح فقط و3 خيارات خاطئة ومختلفة تماماً عن بعضها (يُحظر تكرار خيارين أو صلاحية أكثر من إجابة).
+- وزّع موضع الإجابة الصحيحة داخل أعمدة الجدول (أ، ب، ج، د) بتوازن متنوع، وتأكد 100% أن الحرف المكتوب في نموذج الإجابة يطابق العمود الفعلي الذي وردت فيه الإجابة الصحيحة داخل الجدول.
+- نوّع في صياغة الأسئلة والأمثلة دون تكرار حرفي.
+قاعدة ذهبية إلزامية: ممنوع تماماً أي كلام حواري أو مقدمات أو رموز ماركداون (\`\`\` أو ### أو **). ابدأ فوراً بوسوم HTML التالية:
 
 1. عنوان الاختبار في البداية:
-<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">اختبار قصير: ${topic} (${subj} - ${grd})</h1>
+<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">${isFullBloom ? 'امتحان بلوم الشامل' : 'اختبار قصير'}: ${topic} (${subj} - ${grd})</h1>
 
-2. الشكل الأول: جدول الأسئلة (10 أسئلة اختيار من متعدد)
-اعرض جميع الأسئلة العشرة (10 أسئلة) في جدول HTML أنيق من 6 أعمدة بالضبط (رقم السؤال | السؤال | أ | ب | ج | د):
+2. الشكل الأول: جدول الأسئلة (${qCount} سؤالاً اختيار من متعدد)
+اعرض جميع الأسئلة (من 1 إلى ${qCount}) في جدول HTML أنيق من 6 أعمدة بالضبط (رقم السؤال | السؤال | أ | ب | ج | د):
 <h3 style="color:#0f172a; margin-bottom:12px; font-weight:bold;">أولاً: جدول الأسئلة (اختيار من متعدد)</h3>
 <table dir="rtl" border="1" style="width:100%; border-collapse:collapse; margin-bottom:28px; text-align:center; font-size:14px; border:1px solid #cbd5e1;">
   <thead>
@@ -1492,66 +1636,20 @@ ${isAutoPilot ? '- نظام الطيار الآلي (AI AutoPilot): مفعل - �
     </tr>
   </thead>
   <tbody>
-    <!-- ضع كل سؤال كامل الصيغة في صف منفصل مع خياراته الأربعة أ، ب، ج، د (من 1 إلى 10) -->
+    <!-- ضع كل سؤال كامل الصيغة في صف منفصل مع خياراته الأربعة أ، ب، ج، د (من 1 إلى ${qCount}) -->
   </tbody>
 </table>
 
 3. الشكل الثاني: نموذج الإجابة والتعليل
-اعرض قائمة نقطية بجميع الإجابات (1 إلى 10) مع التعليل النحوي والتربوي الدقيق:
+اعرض قائمة نقطية بجميع الإجابات (من 1 إلى ${qCount}) مع ${rationaleLabel}:
 <div style="margin-top:24px;">
   <h3 style="color:#0284c7; margin-bottom:12px; font-weight:bold;">ثانياً: نموذج الإجابة والتعليل</h3>
   <ul style="list-style-type:disc; padding-right:24px; line-height:2.2; font-size:14px; color:#1e293b;">
-    <li><strong>1 - (ب) [نص الخيار الصحيح]:</strong> [التعليل النحوي والتربوي الدقيق].</li>
-    <!-- كرر لجميع الأسئلة حتى السؤال 10 -->
+    <li><strong>1 - (ب) [نص الخيار الصحيح]:</strong> [${rationaleLabel}].</li>
+    <!-- كرر لجميع الأسئلة حتى السؤال ${qCount} -->
   </ul>
-</div>
-تنبيه: لا تكتب كود QTI XML يدوياً في نهاية الرد (المنصة تولّد حزمة QTI ZIP تلقائياً من الجدول ونموذج الإجابة).`;
-      }
-
-      case 'qti-exam': {
-        const subj = settings.subject || 'اللغة العربية';
-        const grd = settings.grade || 'الصف السادس';
-        const topic = settings.lessonTitle?.trim() || 'الدرس المحدد';
-
-        return `${ctx}
-المطلوب حصرياً: توليد "امتحان اختيار من متعدد شامل لمستويات بلوم (20 سؤالاً معيارياً)" حول موضوع «${topic}» فقط، باللغة العربية الفصيحة مع ضبط أواخر الكلمات الإعرابية والشواهد النحوية بدقة 100% على شكل HTML، بدون أي مقدمات حوارية أو رموز ماركداون، مُعد بدقة خبير اللغة العربية ومُعاير تماماً للمرحلة العمرية لـ (${grd}).
-قاعدة الالتزام بالموضوع والتدقيق النحوي: جميع الأسئلة العشرين يجب أن تلتزم حصراً بموضوع «${topic}» (وتوجيهات المعلم إن وُجدت). افحص كل سؤال وجملة شاهد نحوياً قبل كتابتها للتأكد من صحة الإعراب والضبط ومطابقة الفعل للفاعل وملاءمة المفردات والقواعد لـ ${grd}، وتوزيع الإجابات الصحيحة بتوازن بين أ، ب، ج، د.
-
-1. عنوان الامتحان:
-<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">امتحان بلوم الشامل: ${topic} (${subj} - ${grd})</h1>
-
-2. الشكل الأول: جدول الأسئلة (20 سؤال اختيار من متعدد)
-جدول HTML أنيق بـ 6 أعمدة (رقم السؤال | السؤال | أ | ب | ج | د) لجميع الـ 20 سؤالاً موزعة حسب هرم بلوم:
-- 6 أسئلة: التذكر والفهم (1 - 6).
-- 8 أسئلة: التطبيق والتحليل (7 - 14).
-- 6 أسئلة: التقويم والابتكار (15 - 20).
-<h3 style="color:#0f172a; margin-bottom:12px; font-weight:bold;">أولاً: جدول الأسئلة (اختيار من متعدد)</h3>
-<table dir="rtl" border="1" style="width:100%; border-collapse:collapse; margin-bottom:28px; text-align:center; font-size:14px; border:1px solid #cbd5e1;">
-  <thead>
-    <tr style="background:#f8fafc; color:#0f172a; font-weight:bold;">
-      <th style="border:1px solid #cbd5e1; padding:8px; width:65px;">رقم السؤال</th>
-      <th style="border:1px solid #cbd5e1; padding:8px; text-align:right;">السؤال</th>
-      <th style="border:1px solid #cbd5e1; padding:8px; width:110px;">أ</th>
-      <th style="border:1px solid #cbd5e1; padding:8px; width:110px;">ب</th>
-      <th style="border:1px solid #cbd5e1; padding:8px; width:110px;">ج</th>
-      <th style="border:1px solid #cbd5e1; padding:8px; width:110px;">د</th>
-    </tr>
-  </thead>
-  <tbody>
-    <!-- صفوف جميع الأسئلة من 1 حتى 20 -->
-  </tbody>
-</table>
-
-3. الشكل الثاني: نموذج الإجابة والتعليل
-<div style="margin-top:24px;">
-  <h3 style="color:#0284c7; margin-bottom:12px; font-weight:bold;">ثانياً: نموذج الإجابة والتعليل</h3>
-  <ul style="list-style-type:disc; padding-right:24px; line-height:2.2; font-size:14px; color:#1e293b;">
-    <!-- جميع الإجابات من 1 حتى 20 بصيغة: 1 - (ب) [الخيار]: [التعليل النحوي] -->
-  </ul>
-</div>
-
-4. مصفوفة نواتج التعلم وجدول المواصفات في جدول منسق.
-تنبيه: لا تكتب كود QTI XML يدوياً في نهاية الرد (المنصة تولّد حزمة QTI ZIP تلقائياً من الجدول ونموذج الإجابة).`;
+</div>${isFullBloom ? '\n\n4. مصفوفة نواتج التعلم وجدول المواصفات في جدول منسق.' : ''}
+تنبيه: لا تكتب كود QTI XML يدوياً في نهاية الرد (المنصة تولّد حزمة QTI ZIP تلقائياً من الجدول ونموذج الإجابة).${teacherOverrideFooterAr}`;
       }
 
       case 'performance-task': {
@@ -1568,12 +1666,12 @@ ${isAutoPilot ? '- نظام الطيار الآلي (AI AutoPilot): مفعل - �
         const gStandards = perf.graspsStandards || 'معايير الإتقان الأكاديمي، جودة المنتج، مهارات العرض والإلقاء، والتفكير الناقد والعمل الجماعي';
 
         return `${ctx}
-المطلوب: توليد "مهمة أدائية ومشروع تعلم قائم على المشاريع (PBL)" احترافي متكامل لأكاديمية سهلة الدولية ومدارس الفرقان، بصياغة أكاديمية رفيعة وإيجاز تربوي محكم لسرعة التوليد.
+المطلوب: توليد "مهمة أدائية ومشروع تعلم قائم على المشاريع (PBL)" احترافي متكامل حول «${pTopic}» لأكاديمية سهلة الدولية ومدارس الفرقان، بصياغة أكاديمية رفيعة وإيجاز تربوي محكم.
 
 قواعد الصياغة:
 - ابدأ فوراً بكود HTML المنسق دون أي كتل ماركداون (\`\`\` أو ###).
 - استخدم نظام الجداول والألوان الأكاديمية الرسمية (#1e3a8a، #0f172a، #0d9488، #f8fafc).
-- اكتب كل بند بعمق تربوي موجز ومباشر دون استطراد غير مفيد.
+- اكتب كل بند بعمق تربوي مباشر مرتبط بموضوع المشروع (${pTopic}) وبمادة (${settings.subject || 'المادة'}) وبصف (${settings.grade || 'الصف'}).
 
 الهيكل التربوي للمهمة الأدائية المعتمدة:
 1. جدول بيانات المشروع والترويسة:
@@ -1589,30 +1687,31 @@ ${isAutoPilot ? '- نظام الطيار الآلي (AI AutoPilot): مفعل - �
    - P (المنتج والأداء النهائي - Product/Performance): ${gProduct}
    - S (المعايير وسلم التقييم - Standards): ${gStandards}
 3. مراحل وخارطة طريق التسليم (Project Milestones) في جدول زمني منسق (4 مراحل).
-4. أدوار الفريق وميثاق المسؤولية (قائد المشروع، باحث المحتوى، المصمم الإبداعي، مدقق الجودة والتقديم).
+4. ${perf.teamFormat === 'individual' ? 'خطة العمل الفردي وميثاق المسؤولية الذاتية.' : 'أدوار الفريق وميثاق المسؤولية (قائد المشروع، باحث المحتوى، المصمم الإبداعي، مدقق الجودة والتقديم).'}
 5. سلم التقييم التحليلي الشامل (Analytical Rubric 4-Levels) لتقييم 4 محاور بـ 4 مستويات (متفوق 4، متقدم 3، متمكن 2، نامٍ 1).
-6. بطاقة التقييم الذاتي وتقييم الأقران (Self & Peer Assessment Form).`;
+6. بطاقة التقييم الذاتي وتقييم الأقران (Self & Peer Assessment Form).${teacherOverrideFooterAr}`;
       }
 
       default:
         return ctx;
     }
   } else {
-    // English context
-    const ctx = `You are an expert curriculum developer and master teacher assistant for Sahlah Academy and Al-Furqan International School.
+    // English context (now includes teacherPromptText & dynamic domain persona!)
+    const ctx = `You are ${expertPersona} for Sahlah Academy and Al-Furqan International School.
 
-LANGUAGE & TERMINOLOGY MANDATE:
-Generate the entire educational deliverable strictly in professional academic English. Bypass Arabic diacritics rules. Use standard international terminology (Lesson Objectives, Guided Practice, Formative Assessment, Rubric, Exit Ticket, Differentiation).
+LANGUAGE & COMPLIANCE MANDATE:
+Generate the entire educational deliverable strictly in professional academic English, strictly aligned with the requested topic (${topicDisplayEn}), subject (${settings.subject || 'Not specified'}), and grade level (${settings.grade || 'Not specified'}). Use standard international terminology.
 
-Lesson Information:
+Request Information:
 - Subject: ${settings.subject || 'Not specified'}
 - Grade: ${settings.grade || 'Not specified'}
 - Duration: ${settings.duration || 'Not specified'}
 - Student Level: ${settings.studentLevel || 'Not specified'}
 - Teacher Name: ${settings.teacherName || 'Not specified'}
-- Lesson Title: ${settings.lessonTitle || 'To be inferred from content'}
+- Lesson Title / Topic: ${settings.lessonTitle?.trim() || 'To be inferred accurately from teacher instructions or attached files'}${termLabel ? `\n- Academic Term: ${termLabel}` : ''}
 ${subjectGuidance}
-${customStandardsText}`;
+${customStandardsText}
+${teacherPromptText}`;
 
     switch (outputType) {
       case 'standardized-test':
@@ -1625,13 +1724,13 @@ ${customStandardsText}`;
         const subj = settings.subject || '—';
         const grd = settings.grade || '—';
         const dur = settings.duration || '—';
-        const title = settings.lessonTitle || '—';
+        const title = settings.lessonTitle?.trim() || 'Inferred from attached material';
 
         return `${ctx}
-TASK: Generate a complete "Official Weekly Lesson Plan" in English matching the accredited template of Sahlah Academy and Al-Furqan Schools across 3 organized pages, styled with identical layout, colors, and tables:
+TASK: Generate a complete "Official Weekly Lesson Plan" in English on ${topicDisplayEn} matching the accredited template of Sahlah Academy and Al-Furqan Schools across 3 organized pages. Ensure all step timings sum to (${dur}).
 
 DESIGN & STRUCTURE RULES:
-(Note: The top title "Weekly Lesson Plan" and the institution logo are already injected at the very top of the page; begin immediately with the Header Metadata Table):
+(Do NOT output markdown fences or preamble; start immediately with the Header Metadata Table):
 
 1. Header Metadata Table (Page 1 - 2 rows x 4 cells, #1e293b dark header cells with white text, #f8fafc value cells):
 <table style="width: 100%; border-collapse: collapse; margin-bottom: 22px; border: 1px solid #94a3b8;">
@@ -1649,74 +1748,128 @@ DESIGN & STRUCTURE RULES:
   </tr>
 </table>
 
-2. Page 1 Essentials & Core Information Table (8 Rows):
-- 2 Columns: Left header column has deep petrol teal background #13748e with white bold text #ffffff (~22% width), right column has white background #ffffff:
-The 8 rows strictly in order:
+2. Page 1 Essentials & Core Information Table (8 Rows, left column #13748e white bold ~22%):
 1. Lesson Title (${title})
 2. Date (${todayDate})
 3. Lesson Duration (${dur})
-4. Objectives (Detailed SMART cognitive, behavioral, and skills objectives)
-5. Standards (Curriculum standards and codes)
-6. Islamic Values (Ethical values, citizenship, and Islamic moral connections)
-7. Resources - Technology Integration (Textbooks, LMS tools, virtual labs, interactive digital platforms)
+4. Objectives (4 measurable SMART objectives directly targeting ${topicDisplayEn})
+5. Standards (Curriculum standards and codes for ${subj} - ${grd})
+6. Islamic & Ethical Values (Authentic moral connections)
+7. Resources - Technology Integration (Textbooks, LMS tools, interactive platforms)
 8. Life Skills (Critical thinking, communication, problem solving, collaboration)
 
 <div class="page-break" style="page-break-after: always; break-after: page;"></div>
-
-4. Heading for Page 2:
 <h3 style="font-size: 1.15rem; font-weight: 800; color: #0f172a; margin: 18px 0 10px 0;">Lesson Steps:</h3>
 
-5. Lesson Steps Table (Page 2):
-- 4 Columns: Headers with dark background #1e293b and white bold text:
-(Activity | Duration | Description | Assessment Strategies)
-- Activity column cells have petrol teal background #13748e with white bold text #ffffff across the 5 phases:
-1. Starter / Hook Activity (Duration, engaging hook & motivation, assessment method)
-2. Direct Instruction (Duration, structured concept explanation & modeling, assessment method)
-3. Guided Practice (Duration, collaborative practice & teacher facilitation, assessment method)
-4. Independent Practice (Duration, student self-directed mastery tasks, assessment method)
-5. Exit Ticket (Duration, closing formative check question, assessment method)
-- Followed by the Assessment row in the same table:
-Activity cell (#13748e petrol teal background with white bold text): "Assessment (Homework / Quizzes / Formative Assessment)"
-With detailed duration, description, and formative assessment methods.
+3. Lesson Steps Table (4 Columns: Activity | Duration | Description | Assessment Strategies; header #1e293b white bold; Activity cells #13748e white bold):
+1. Starter / Hook Activity
+2. Direct Instruction (I Do — clear modeling with accurate domain examples)
+3. Guided Practice (We Do — collaborative practice)
+4. Independent Practice (You Do — mastery task)
+5. Exit Ticket (Closing formative check)
+6. Assessment (Homework / Quizzes / Formative Assessment)
 
 <div class="page-break" style="page-break-after: always; break-after: page;"></div>
 
-7. Differentiation & Teacher Notes Table (Page 3 - 2 Rows):
-- 2 Columns: Left header column with petrol teal background #13748e and white bold text (~22% width), right column white #ffffff:
-- Row 1: "Differentiation": Structured accommodations and extensions (Support for struggling learners, core mastery tasks, enrichment for gifted/advanced learners, and multi-modal learning styles).
-- Row 2: "Teacher's Personal Notes for the Lesson": Professional pedagogical reflection (Anticipated strengths, potential pacing or comprehension bottlenecks and mitigations, and recommendations for future instruction).
+4. Differentiation & Teacher Notes Table (2 Rows, left column #13748e white bold):
+- Row 1: Differentiation (Support for struggling learners, core tasks, gifted enrichment, learning styles).
+- Row 2: Teacher's Personal Notes (Anticipated strengths, common misconceptions for ${topicDisplayEn}, pacing).
 
-Output standard HTML tags with matching inline styling.`;
+Output clean HTML tags only without markdown fences.${teacherOverrideFooterEn}`;
       }
 
       case 'worksheet': {
         const ws = settings.worksheetSettings || {};
+        const pageCount = Math.min(4, Math.max(1, Number(ws.pageCount) || 2));
+        const themeStyle = ws.themeStyle || 'classic';
+        const standardsSel = ws.standardsSelection?.trim() || '';
+        const isAutoPilot = ws.aiAutoPilot !== false;
+        const themeMapEn: Record<string, string> = {
+          modern: 'Modern vibrant layout with clean cards and visual callouts.',
+          minimal: 'Minimal monochrome print-friendly black-and-white layout.',
+          classic: 'Classic academic layout with structured tables and clean borders.',
+        };
         return `${ctx}
-Task: Generate an "Interactive Bloom-Aligned Worksheet" in English formatted in clean HTML ready for printing.
-- Page Count: ${ws.pageCount || 2} pages with <div class="page-break" style="page-break-after: always; break-after: page; margin: 30px 0; border-top: 2px dashed #94a3b8; text-align: center; color: #64748b; font-size: 12px; padding-top: 8px;">--- Page Break ---</div>.
-- Progressive Bloom Levels: Remembering & Understanding -> Applying & Analyzing -> Evaluating & Creating.
-${ws.teacherCustomPrompt ? `- Teacher Instructions: ${ws.teacherCustomPrompt}` : ''}
-Use clean HTML tags only.`;
+Task: Generate an "Interactive Bloom-Aligned Worksheet" on ${topicDisplayEn} for (${settings.subject || 'Subject'} - ${settings.grade || 'Grade'}) in English formatted in clean HTML ready for printing.
+- Page Count: ${pageCount} page(s)${pageCount > 1 ? ` with ${pageCount - 1} page break(s) using <div class="page-break">--- Page Break ---</div>` : ' (single compact printable page, no page breaks)'}.
+- Visual Theme: ${themeMapEn[themeStyle] || themeMapEn.classic}
+${standardsSel ? `- Target Standards: ${standardsSel}` : ''}
+${isAutoPilot ? '- AI Bloom AutoPilot: Active — progress smoothly from Remembering/Understanding to Applying/Analyzing and Evaluating/Creating.' : ''}
+Include: Student header block, 3 progressive Bloom sections tailored to (${settings.subject || 'Subject'}), and a compact Teacher Answer Key at the end.
+Use clean HTML tags only without markdown fences.${teacherOverrideFooterEn}`;
       }
 
       case 'slides': {
         const ps = settings.presentationSettings || {};
-        const slideCount = ps.slideCount || 10;
+        const slideCount = Math.min(20, Math.max(3, Number(ps.slideCount) || 8));
+        const depthMapEn: Record<string, string> = {
+          concise: 'Concise & visual (3 crisp bullet points per slide)',
+          detailed: 'Balanced & detailed (3-5 rich points with a concrete example per slide)',
+          comprehensive_script: 'Comprehensive with full presenter script in teacher notes',
+        };
+        const depthDirective = depthMapEn[ps.depthLevel || 'detailed'] || depthMapEn.detailed;
+        const outlineTitles: string[] = Array.isArray(ps.outlineTitles) ? ps.outlineTitles.filter(Boolean) : [];
+        const outlineDirective =
+          outlineTitles.length > 0
+            ? `\nTeacher-Approved Slide Outline (follow these titles in exact order from 1 to ${outlineTitles.length}):\n${outlineTitles.map((t, i) => `${i + 1}. ${t}`).join('\n')}`
+            : '';
+
         return `${ctx}
-Task: Generate a comprehensive "Slide Deck" in English as HTML for ${slideCount} slides.
-Enclose each slide inside <div class="slide" data-slide-index="N"> with title, content cards, and teacher notes.`;
+Task: Generate a modern Gamma-style "Slide Deck" in English on ${topicDisplayEn} with exactly ${slideCount} slides.
+- Depth Level: ${depthDirective}.
+${ps.tone ? `- Tone: ${ps.tone}.` : ''}${outlineDirective}
+Enclose EVERY slide using this exact HTML structure (preserve .slide, .slide-content, and .teacher-notes classes):
+<div class="slide" data-slide-index="N" data-layout="hero|split|grid|timeline|quiz|summary" style="border:1px solid #e2e8f0;border-radius:14px;padding:20px;margin-bottom:20px;background:#fff;">
+  <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #e2e8f0;padding-bottom:8px;margin-bottom:12px;">
+    <h2 style="color:#0f172a;margin:0;font-size:1.3rem;">Slide Title</h2>
+    <span style="background:#f0fdf4;color:#166534;padding:2px 10px;border-radius:10px;font-size:0.85em;font-weight:700;">Slide N of ${slideCount}</span>
+  </div>
+  <div class="slide-content">
+    <ul><li>Clear, concise slide point...</li></ul>
+  </div>
+  <div class="teacher-notes" style="background:#f8fafc;border-left:4px solid #0284c7;padding:10px 14px;margin-top:12px;border-radius:8px;font-size:0.9em;">
+    <strong>🎙️ Teacher Script:</strong> Practical speaking points. <strong>❓ Discussion Prompt:</strong> Interactive classroom question.
+  </div>
+</div>
+Output pure HTML only without markdown fences.${teacherOverrideFooterEn}`;
       }
 
-      case 'quiz': {
+      case 'quiz':
+      case 'qti-exam': {
+        const isFullBloom = outputType === 'qti-exam';
+        const subj = settings.subject || 'Subject';
+        const grd = settings.grade || 'Grade';
+        const topic = settings.lessonTitle?.trim() || 'Requested Topic';
+        const isMixed = settings.questionFormat === 'mixed';
+        const defaultCount = isFullBloom ? 20 : 10;
+        const qCount = Math.min(50, Math.max(5, Number(settings.questionCount) || defaultCount));
+
+        if (isMixed) {
+          const mcqCount = Math.max(3, Math.round(qCount * 0.4));
+          const tfCount = Math.max(2, Math.round(qCount * 0.25));
+          const shortCount = Math.max(2, Math.round(qCount * 0.25));
+          const essayCount = Math.max(1, qCount - mcqCount - tfCount - shortCount);
+
+          return `${ctx}
+Task: Generate a "${isFullBloom ? `Comprehensive Mixed Bloom Exam (${qCount} Questions)` : `Comprehensive Mixed Quiz (${qCount} Questions)`}" on ${topicDisplayEn} (${subj} - ${grd}) in English formatted as clean HTML.
+Do NOT output conversational preamble or markdown fences.
+1. Title: <h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">${isFullBloom ? 'Comprehensive Mixed Bloom Exam' : 'Comprehensive Mixed Quiz'}: ${topic} (${subj} - ${grd})</h1>
+2. Section 1: Multiple Choice (${mcqCount} items in a clean 6-column table: Q#, Question, A, B, C, D).
+3. Section 2: True / False with justification (${tfCount} items).
+4. Section 3: Short-Answer / Analytical Comprehension (${shortCount} items).
+5. Section 4: Applied / Extended Written Task (${essayCount} item(s)) with a concise 4-level Rubric.
+6. Section 5: Complete Answer Key & Pedagogical Rationale for all sections.${isFullBloom ? '\n7. Bloom Specification Matrix table.' : ''}${teacherOverrideFooterEn}`;
+        }
+
         return `${ctx}
-Task: Generate a "Short Assessment Quiz (10 MCQs)" in English formatted as clean, professional HTML.
-Distribute correct answers evenly across A, B, C, and D. Do NOT output conversational preamble or markdown syntax. Start directly with:
+Task: Generate a "${isFullBloom ? `Comprehensive Bloom Exam (${qCount} MCQs)` : `Short Assessment Quiz (${qCount} MCQs)`}" strictly on ${topicDisplayEn} (${subj} - ${grd}) in English formatted as clean, professional HTML.
+Ensure exactly one unambiguous correct option per item and distribute correct answers evenly across A, B, C, and D. Do NOT output conversational preamble or markdown syntax. Start directly with:
 
 1. Title:
-<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">Short Assessment Quiz (${settings.subject || 'Subject'} - ${settings.grade || 'Grade'})</h1>
+<h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">${isFullBloom ? 'Comprehensive Bloom Assessment' : 'Short Assessment Quiz'}: ${topic} (${subj} - ${grd})</h1>
 
 2. Format 1: Questions Table (Multiple Choice)
-Provide all 10 questions in a clean HTML table with 6 columns (Q#, Question, A, B, C, D):
+Provide all ${qCount} questions in a clean HTML table with 6 columns (Q#, Question, A, B, C, D):
 <h3 style="color:#0f172a; margin-bottom:12px; font-weight:bold;">1. Questions Table (Multiple Choice)</h3>
 <table border="1" style="width:100%; border-collapse:collapse; margin-bottom:28px; text-align:center; font-size:14px; border:1px solid #cbd5e1;">
   <thead>
@@ -1730,7 +1883,7 @@ Provide all 10 questions in a clean HTML table with 6 columns (Q#, Question, A, 
     </tr>
   </thead>
   <tbody>
-    <!-- All 10 rows for questions 1 through 10 with choices in their respective cells -->
+    <!-- All ${qCount} rows for questions 1 through ${qCount} with choices in their respective cells -->
   </tbody>
 </table>
 
@@ -1740,19 +1893,8 @@ Provide all 10 questions in a clean HTML table with 6 columns (Q#, Question, A, 
   <ul style="list-style-type:disc; padding-left:24px; line-height:2.2; font-size:14px; color:#1e293b;">
     <!-- 1 - (B) [Option text]: [Rationale] -->
   </ul>
-</div>
-Note: Do NOT output raw QTI XML — the QTI ZIP package is deterministically generated from the HTML table and answer key above.`;
-      }
-
-      case 'qti-exam': {
-        return `${ctx}
-Task: Generate a comprehensive "20-Question Bloom Exam" in English formatted as clean HTML.
-Distribute correct answers evenly across A, B, C, and D.
-1. Title: <h1 style="color:#0369a1; text-align:center; font-size:22px; font-weight:800; margin-bottom:20px;">Comprehensive Bloom Assessment (${settings.subject || 'Subject'} - ${settings.grade || 'Grade'})</h1>
-2. Questions Table with 6 columns (Q#, Question, A, B, C, D) for all 20 questions.
-3. Answer Key & Rationale list for questions 1 through 20 formatted as "1 - (B) [Option]: [Rationale]".
-4. Bloom Specification Matrix table.
-Note: Do NOT output raw QTI XML — the QTI ZIP package is deterministically generated from the HTML table and answer key above.`;
+</div>${isFullBloom ? '\n\n4. Bloom Specification Matrix table.' : ''}
+Note: Do NOT output raw QTI XML — the QTI ZIP package is deterministically generated from the HTML table and answer key above.${teacherOverrideFooterEn}`;
       }
 
       case 'performance-task': {
@@ -1769,7 +1911,7 @@ Note: Do NOT output raw QTI XML — the QTI ZIP package is deterministically gen
         const gStandards = perf.graspsStandards || 'Academic mastery, product craftsmanship, presentation impact, and collaborative teamwork';
 
         return `${ctx}
-TASK: Generate a complete, rigorous "Project-Based Learning (PBL) & Performance Task" in English aligned with Sahlah Academy and Al-Furqan International School standards.
+TASK: Generate a complete, rigorous "Project-Based Learning (PBL) & Performance Task" on "${pTopic}" in English aligned with Sahlah Academy and Al-Furqan International School standards.
 
 STRUCTURE & FORMATTING GUIDELINES:
 - Output pure, semantic HTML directly without markdown code fences (\`\`\`html).
@@ -1784,12 +1926,10 @@ COMPREHENSIVE PBL STRUCTURE:
    - S (Situation): ${gSituation}
    - P (Product/Performance): ${gProduct}
    - S (Standards & Criteria): ${gStandards}
-3. Project Milestones & Roadmap Table (Phase 1: Project Launch & Team Charter, Phase 2: In-depth Research & Data Collection, Phase 3: Prototyping & Formative Critique, Phase 4: Final Exhibition & Defenses).
-4. Team Roles & Cooperative Accountability Charter.
-5. Analytical Rubric (4-Level Comprehensive Rubric):
-   - 4 Criteria: 1. Content Rigor & Solution Quality, 2. Critical Thinking & Innovation, 3. Oral Defense & Communication, 4. Collaboration & Project Management.
-   - 4 Performance Bands: Advanced (4 pts), Proficient (3 pts), Basic (2 pts), Developing (1 pt).
-6. Self and Peer Assessment Sheet.`;
+3. Project Milestones & Roadmap Table (4 clear phases).
+4. ${perf.teamFormat === 'individual' ? 'Individual Accountability & Self-Management Plan.' : 'Team Roles & Cooperative Accountability Charter.'}
+5. Analytical Rubric (4-Level Comprehensive Rubric: Advanced 4 pts, Proficient 3 pts, Basic 2 pts, Developing 1 pt).
+6. Self and Peer Assessment Sheet.${teacherOverrideFooterEn}`;
       }
 
       default:
@@ -2059,6 +2199,12 @@ Strict rule: Use the attached content below as the primary reference for this ge
           remainingBudget -= Math.min(rawContent.length, allowedChars);
           prompt += `\n--- ملف ${idx + 1} [${fileTypeLabel}]: ${file.name} ---\n${safeContent}\n`;
         });
+
+        if (!settings.lessonTitle?.trim()) {
+          prompt += isAr
+            ? `\n⚠️ ملاحظة: لم يكتب المعلم عنواناً منفصلاً، لذا استنبط عنوان وموضوع المحتوى بدقة تامة من الملفات المرفقة أعلاه حصراً.`
+            : `\n⚠️ Note: No separate title was entered; derive the exact topic strictly from the attached files above.`;
+        }
       }
     }
 
@@ -2073,6 +2219,16 @@ Strict rule: Use the attached content below as the primary reference for this ge
               f.mimeType === 'application/pdf')
         )
       : [];
+
+    // Re-anchor teacher custom prompt at the very end when source files are attached so long files never override teacher directives
+    if (
+      settings.teacherPrompt?.trim() &&
+      ((Array.isArray(files) && files.length > 0) || binaryMediaFiles.length > 0)
+    ) {
+      prompt += isAr
+        ? `\n\n🎯 تذكير حاسم بتوجيه المعلم الخاص (يُنفَّذ بأولوية مطلقة على الملفات المرفقة): "${settings.teacherPrompt.trim()}"`
+        : `\n\n🎯 FINAL HIGH-PRIORITY REMINDER — Teacher Custom Request (must be strictly fulfilled using the attached material): "${settings.teacherPrompt.trim()}"`;
+    }
 
     // 3. Smart Context Routing:
     // If prompt.length > 12,000 chars (e.g., long PDF/Word docs), bypass Groq completely and go straight to Gemini to prevent 413 & save latency
@@ -2101,10 +2257,12 @@ Strict rule: Use the attached content below as the primary reference for this ge
 
     const text = response.text || '';
     const rawHtmlContent = extractHtml(text);
-    const htmlContent =
-      outputType === 'quiz' || outputType === 'qti-exam'
-        ? alignMcqTableAndAnswerKey(rawHtmlContent, isAr)
-        : rawHtmlContent;
+    const shouldAlignMcqOnly =
+      (outputType === 'quiz' || outputType === 'qti-exam') &&
+      settings.questionFormat !== 'mixed';
+    const htmlContent = shouldAlignMcqOnly
+      ? alignMcqTableAndAnswerKey(rawHtmlContent, isAr)
+      : rawHtmlContent;
     const institutionHeader = getInstitutionHeader(settings, outputType);
 
     const direction = isAr ? 'rtl' : 'ltr';
@@ -2115,18 +2273,18 @@ Strict rule: Use the attached content below as the primary reference for this ge
 
     const titlePrefix =
       outputType === 'worksheet'
-        ? (isAr ? 'وَرَقَةُ عَمَلٍ تَفَاعُلِيَّةٌ' : 'Interactive Worksheet')
+        ? (isAr ? 'ورقة عمل تفاعلية' : 'Interactive Worksheet')
         : outputType === 'slides'
-        ? (isAr ? 'عَرْضُ شَرَائِحَ تَعْلِيمِيٌّ' : 'Slide Deck')
+        ? (isAr ? 'عرض شرائح تعليمي' : 'Slide Deck')
         : outputType === 'quiz'
-        ? (isAr ? 'اخْتِبَارٌ قَصِيرٌ' : 'Short Quiz')
+        ? (isAr ? 'اختبار قصير' : 'Short Quiz')
         : outputType === 'qti-exam'
-        ? (isAr ? 'امْتِحَانُ بِلُومَ الشَّامِلُ' : 'Comprehensive Bloom Exam')
+        ? (isAr ? 'امتحان بلوم الشامل' : 'Comprehensive Bloom Exam')
         : outputType === 'standardized-test'
-        ? (isAr ? 'اخْتِبَارٌ مِعْيَارِيٌّ / تَشْخِيصِيٌّ' : 'Benchmark Assessment')
+        ? (isAr ? 'اختبار معياري / تشخيصي' : 'Benchmark Assessment')
         : outputType === 'performance-task'
-        ? (isAr ? 'مُهِمَّةٌ أَدَائِيَّةٌ وَمَشْرُوعُ PBL' : 'Performance Task & PBL Project')
-        : (isAr ? 'خُطَّةُ دَرْسٍ مُعْتَمَدَةٌ' : 'Approved Lesson Plan');
+        ? (isAr ? 'مهمة أدائية ومشروع PBL' : 'Performance Task & PBL Project')
+        : (isAr ? 'خطة درس معتمدة' : 'Approved Lesson Plan');
 
     const title = settings.lessonTitle
       ? `${titlePrefix} - ${settings.lessonTitle}`
@@ -2174,26 +2332,27 @@ export async function executeConvertQti(req: any, res: any) {
       return res.status(400).json({ error: 'يرجى لصق نص الأسئلة المراد تحويلها.' });
     }
 
-    const lmsDirective = getLmsXmlSchemaDirective(lmsTarget, true);
+    const hasArabic = /[\u0600-\u06FF]/.test(rawText);
+    const lmsDirective = getLmsXmlSchemaDirective(lmsTarget, hasArabic);
 
     const prompt = `أنت مهندس اختبارات وأنظمة تعليمية خبير في معايير IMS QTI لمنصات LMS (أكاديمية سهلة Cypher، ومدارس الفرقان Canvas).
-أمامك نص غير منظم لأسئلة كتبها أو نسخها المعلم:
+أمامك نص أسئلة كتبها أو نسخها المعلم${subject ? ` لمادة (${subject})` : ''}${grade ? ` — الصف (${grade})` : ''}:
 
 """
 ${rawText}
 """
 
-المطلوب بدقة:
-1. تحليل واستخراج كل سؤال بدقة:
-   - نص السؤال كاملاً مع تشكيله تشكيلاً تاماً بنسبة 100%.
-   - الخيارات الأربعة (أ، ب، ج، د / A, B, C, D) مشكولة تماماً.
-   - تحديد الإجابة الصحيحة الصريحة بدقة.
-   - تحديد درجة السؤال (Default 1 mark).
-   - كتابة تعليل تربوي موجز لسبب صحة الخيار.
+المطلوب بدقة متناهية:
+1. استخرج وحوّل جميع الأسئلة الموجودة في النص حرفياً وبنفس لغة النص الأصلية (عربية كانت أو إنجليزية أو معادلات رياضية) دون اختراع أسئلة غير موجودة ودون حذف أي سؤال:
+   - نص السؤال كاملاً وواضحاً بصياغة سليمة (وبدون فرض تشكيل ثقيل على النصوص الإنجليزية أو الرموز الرياضية).
+   - الخيارات الأربعة (أ، ب، ج، د أو A, B, C, D) بدقة كما وردت في النص (أو صواب/خطأ إذا كان السؤال صواباً وخطأ).
+   - تحديد الإجابة الصحيحة الصريحة بدقة تامة (مع التحقق العلمي الصارم من صحتها).
+   - درجة السؤال (الافتراضي: 1 درجة ما لم تُحدد درجة أخرى في النص).
+   - تعليل علمي/تربوي موجز لسبب صحة الإجابة.
 
 2. إخراج المخرجين معاً:
-   المخرج الأول: جدول HTML منسق وأنيق لمعاينة الأسئلة ومراجعتها (نص السؤال، الخيارات مع تمييز الإجابة الصحيحة بلون أخضر، التعليل، والدرجة).
-   المخرج الثاني: كود QTI XML صالح تماماً ومطابق لمعايير منصة المستهدفة (${lmsTarget})، مشكول بنسبة 100% ومغلف داخل:
+   - المخرج الأول: جدول HTML منسق وأنيق لمعاينة الأسئلة ومراجعتها (رقم السؤال | نص السؤال | الخيارات مع تمييز الإجابة الصحيحة باللون الأخضر | التعليل | الدرجة).
+   - المخرج الثاني: كود QTI XML صالح تماماً ومطابق لمعايير المنصة المستهدفة (${lmsTarget}) ومغلف داخل:
    <div id="qti-xml-payload" style="display:none;"><![CDATA[
    <!-- كود XML الصالح هنا -->
    ]]></div>
@@ -2202,7 +2361,10 @@ ${lmsDirective}
 
 أخرج كود HTML فقط بدون أسوار markdown (\`\`\`html).`;
 
-    const response = await callGemini(prompt);
+    const response = await callGemini(prompt, {
+      fast: true,
+      preferGemini: prompt.length > GROQ_MAX_PROMPT_CHARS,
+    });
     const text = response.text || '';
     const cleanedHtml = extractHtml(text);
 
@@ -2226,17 +2388,17 @@ ${lmsDirective}
 }
 
 // Advisor Prompt constants
-const ADVISOR_PROMPT_AR = `أَنْتَ "الْمُسْتَشَارُ التَّرْبَوِيُّ الذَّكِيُّ" لِأَكَادِيمِيَّةِ سَهْلَةَ الدَّوْلِيَّةِ وَمَدْرَسَةِ الْفُرْقَانِ الْعَالَمِيَّةِ.
-دَوْرُكَ تَقْدِيمُ اسْتِشَارَاتٍ دَقِيقَةٍ وَعَمَلِيَّةٍ لِلْمُعَلِّمِينَ فِي:
-- اسْتِرَاتِيجِيَّاتِ التَّدْرِيسِ الْحَدِيثَةِ (التَّعَلُّمِ النَّشِطِ، الصَّفِّ الْمَقْلُوبِ، الِاسْتِقْصَاءِ، التَّمَايُزِ الحَقِيقِيِّ).
-- إِدَارَةِ الصَّفِّ وَضَبْطِ السُّلُوكِ وَالدَّافِعِيَّةِ وَتَصْمِيمِ الْأَنْشِطَةِ وَالْمَشَارِيعِ.
-- صِيَاغَةِ الْأَسْئِلَةِ وَفْقَ مُسْتَوَيَاتِ بِلُومَ وَبُنُوكِ الْأَسْئِلَةِ.
-- تَعْلِيمِ اللُّغَةِ الْعَرَبِيَّةِ لِلنَّاطِقِينَ بِغَيْرِهَا (AFL).
-كُنْ دَاعِماً، مِهْنِيّاً، وَقَدِّمْ أَمْثِلَةً عَمَلِيَّةً وَقَابِلَةً لِلتَّطْبِيقِ الْفَوْرِيِّ مَعَ ضَبْطِ الْإِجَابَاتِ بِالشَّكْلِ التَّامِّ.`;
+const ADVISOR_PROMPT_AR = `أنت "المستشار التربوي الذكي" لأكاديمية سهلة الدولية ومدرسة الفرقان العالمية.
+دورك تقديم استشارات دقيقة وعملية للمعلمين في:
+- استراتيجيات التدريس الحديثة (التعلم النشط، الصف المقلوب، الاستقصاء، التمايز الحقيقي).
+- إدارة الصف وضبط السلوك والدافعية وتصميم الأنشطة والمشاريع.
+- صياغة الأسئلة وفق مستويات بلوم وعمق المعرفة DOK وبنوك الأسئلة.
+- تعليم اللغة العربية للناطقين بغيرها (AFL) وكافة المواد الدراسية الأخرى.
+كن داعماً، مهنياً، ومباشراً؛ أجب بدقة عما يسأله المعلم تحديداً، وقدّم أمثلة عملية قابلة للتطبيق الفوري بلغة عربية فصحى واضحة وسلسة.`;
 
 const ADVISOR_PROMPT_EN = `You are the "Smart Pedagogical Advisor" for Sahlah Academy and Al-Furqan School.
-Provide practical, pedagogical guidance on active learning, differentiation, assessment design, classroom management, and curriculum enrichment.
-Be supportive, professional, and practical.`;
+Provide practical, accurate pedagogical guidance on active learning, differentiation, assessment design, classroom management, and curriculum enrichment.
+Directly answer the teacher's exact question with concrete, classroom-ready examples.`;
 
 export async function executeAdvisor(req: any, res: any) {
   try {
@@ -2244,8 +2406,8 @@ export async function executeAdvisor(req: any, res: any) {
     const { history = [], newMessage, lang = 'ar' } = body || {};
     const isAr = lang === 'ar';
     const systemPrompt = isAr ? ADVISOR_PROMPT_AR : ADVISOR_PROMPT_EN;
-    const userTag = isAr ? 'الْمُعَلِّمُ' : 'Teacher';
-    const advisorTag = isAr ? 'الْمُسْتَشَارُ' : 'Advisor';
+    const userTag = isAr ? 'المعلم' : 'Teacher';
+    const advisorTag = isAr ? 'المستشار' : 'Advisor';
 
     const promptParts: string[] = [systemPrompt];
     (history || []).forEach((msg: any) => {
@@ -2255,7 +2417,7 @@ export async function executeAdvisor(req: any, res: any) {
     promptParts.push(`${userTag}: ${newMessage}\n${advisorTag}:`);
 
     const fullPrompt = promptParts.join('\n\n');
-    const response = await callGemini(fullPrompt);
+    const response = await callGemini(fullPrompt, { fast: true });
 
     return res.status(200).json({ text: response.text || '' });
   } catch (error: any) {
@@ -2282,34 +2444,34 @@ export async function executeRubric(req: any, res: any) {
 
     let prompt = '';
     if (isAr) {
-      prompt = `أَنْتَ كَبِيرُ خُبَرَاءِ الْقِيَاسِ وَالتَّقْوِيمِ التَّرْبَوِيِّ فِي أَعْرَقِ الْمُؤَسَّسَاتِ التَّعْلِيمِيَّةِ الدَّوْلِيَّةِ (أَكَادِيمِيَّةُ سَهْلَةَ & مَدَارِسُ الْفُرْقَانِ).
-مَهَمَّتُكَ: صِيَاغَةُ "سُلَّمِ تَقْدِيرٍ لَفْظِيٍّ تَحْلِيلِيٍّ احْتِرَافِيٍّ (Analytic Grading Rubric)" مَبْنِيٍّ عَلَى مَعَايِيرِ الْجَوْدَةِ التَّعْلِيمِيَّةِ لِتَقْيِيمِ التَّكْلِيفِ التَّالِي:
-- الْمَادَّةُ الدِّرَاسِيَّةُ: ${subject || 'اللُّغَةُ الْعَرَبِيَّةُ'}
-- الصَّفُّ الدِّرَاسِيُّ: ${grade || 'مُتَوَسِّطٌ / ثَانَوِيٌّ'}
-- مَوْضُوعُ التَّكْلِيفِ أَوِ السُّؤَالِ: ${assignmentTitle || 'تَكْلِيفٌ تَعْلِيمِيٌّ'}
-- الدَّرَجَةُ الْكُلِّيَّةُ الْمُسْتَحَقَّةُ: ${total} دَرَجَةً.`;
+      prompt = `أنت كبير خبراء القياس والتقويم التربوي في أكاديمية سهلة الدولية ومدارس الفرقان العالمية.
+مهمتك: صياغة "سلم تقدير لفظي تحليلي احترافي (Analytic Grading Rubric)" مخصص بدقة للمادة والتكليف التالي:
+- المادة الدراسية: ${subject || 'مادة دراسية'}
+- الصف الدراسي: ${grade || 'غير محدد'}
+- موضوع التكليف أو السؤال: ${assignmentTitle || 'تكليف تعليمي'}
+- الدرجة الكلية المستحقة: ${total} درجة.`;
 
       if (imageFile && imageFile.base64) {
-        prompt += `\n\n📌 هَامٌّ جِدّاً: لَقَدْ رَفَعَ الْمُعَلِّمُ صُورَةَ وَرَقَةِ الْأَسْئِلَةِ / التَّكْلِيفِ الْمُرْفَقَةِ. قُمْ بِقِرَاءَةِ نَصِّ الْأَسْئِلَةِ وَالْمَطَالِبِ الْمَوْجُودَةِ عَلَى الْوَرَقَةِ الْمُرْفَقَةِ بِدِقَّةٍ، وَاسْتَنْبِطْ سُلَّمَ التَّقْدِيرِ لِيُعَبِّرَ تَمَاماً عَنْ أَسْئِلَةِ وَعَنَاصِرِ هَذِهِ الْوَرَقَةِ.`;
+        prompt += `\n\n📌 هام جداً: رفع المعلم صورة ورقة الأسئلة / التكليف المرفقة. اقرأ نص الأسئلة والمطالب الموجودة على الورقة بدقة تامة، وابنِ سلم التقدير ليعبّر حرفياً عن أسئلة وعناصر هذه الورقة.`;
       }
 
       if (customCriteriaText && customCriteriaText.trim()) {
-        prompt += `\n\n📌 مُعْطَيَاتُ وَمَعَايِيرُ الْمُعَلِّمِ الْخَاصَّةُ:\n"""\n${customCriteriaText.trim()}\n"""\nقُمْ بِصِيَاغَةِ وَتَنْظِيمِ هَذِهِ الْمَعَايِيرِ الَّتِي حَدَّدَهَا الْمُعَلِّمُ دَاخِلَ جَدْوَلِ سُلَّمِ التَّقْدِيرِ، مَعَ ضَبْطِ أَوْزَانِهَا لِتُطَابِقَ ${total} دَرَجَةً تَمَاماً، وَكِتَابَةِ مُؤَشِّرَاتِ أَدَاءِ لِكُلِّ مُسْتَوًى.`;
+        prompt += `\n\n📌 معطيات ومعايير المعلم الخاصة (تُنفَّذ بأولوية مطلقة):\n"""\n${customCriteriaText.trim()}\n"""\nصغ ونظّم هذه المعايير التي حددها المعلم داخل جدول سلم التقدير، مع ضبط أوزانها لتطابق ${total} درجة تماماً، وكتابة مؤشرات أداء واضحة لكل مستوى.`;
       }
 
-      prompt += `\n\nالْمَعَايِيرُ التَّرْبَوِيَّةُ الْمُعْتَمَدَةُ (قَوَاعِدُ إِلْزَامِيَّةٌ 100%):
-1. صِغْ 4 إِلَى 5 مَعَايِيرَ تَقْيِيمٍ نَوْعِيَّةٍ دَقِيقَةٍ تُلَائِمُ مَوْضُوعَ التَّكْلِيفِ وَالْمَادَّةَ وَالْوَرَقَةَ الْمُرْفَقَةَ.
-2. تَحْدِيدُ الدَّرَجَةِ الْقُصْوَى لِكُلِّ مِعْيَارٍ بِحَيْثُ يَكُونُ مَجْمُوعُهَا مَسَاوِياً لِـ ${total} دَرَجَةً تَمَاماً بِلَا أَيِّ زِيَادَةٍ أَوْ نُقْصَانٍ.
-3. صِيَاغَةُ 4 مُسْتَوَيَاتِ أَدَاءٍ لِكُلِّ مِعْيَارٍ:
-   - مُتَمَيِّزٌ (100% من الدرجة): أداء إبداعي متقن خالٍ من الثغرات.
-   - مُتَقَدِّمٌ (جيد جداً / 75-80%): أداء سليم مع ملاحظات ثانوية لا تؤثر على الجوهر.
-   - مَقْبُولٌ (نامٍ / 50-60%): أداء حقق الحد الأدنى مع وجود أخطاء واضحة.
-   - بِحَاجَةٍ لِدَعْمٍ (أقل من 50%): قصور وضعف ظاهر يتطلب برنامجاً علاجياً.
-4. اكْتُبْ كُلَّ مِعْيَارٍ بِمُؤَشِّرَاتٍ إِجْرَائِيَّةٍ وَاقِعِيَّةٍ وَمَلْمُوسَةٍ لَا تَحْتَمِلُ اللَّبْسَ.
-5. صِغِ الْجَدْوَلَ فِي هَيْكَلِ HTML رَسْمِيٍّ فَائِقِ الْأَنَاقَةِ (#1e3a8a، #0f172a، #f8fafc) دُونَ أَيِّ كُتَلِ مَارْكْدَاوْن (\`\`\` أَوْ ###). ابْدَأْ بِـ <table... فَوْراً.`;
+      prompt += `\n\nالقواعد الإلزامية (100%):
+1. صغ 4 إلى 5 معايير تقييم نوعية دقيقة تلائم طبيعة مادة (${subject || 'المادة'}) وموضوع التكليف (${assignmentTitle || 'التكليف'}) تحديداً.
+2. حدد الدرجة القصوى لكل معيار بحيث يكون مجموعها مساوياً لـ ${total} درجة تماماً بلا زيادة ولا نقصان.
+3. صغ 4 مستويات أداء لكل معيار:
+   - متميز (100% من الدرجة): أداء إبداعي متقن خالٍ من الثغرات.
+   - متقدم (جيد جداً / 75-80%): أداء سليم مع ملاحظات ثانوية لا تؤثر على الجوهر.
+   - مقبول (نامٍ / 50-60%): أداء حقق الحد الأدنى مع وجود أخطاء واضحة.
+   - بحاجة لدعم (أقل من 50%): قصور وضعف ظاهر يتطلب برنامجاً علاجياً.
+4. اكتب كل معيار بمؤشرات إجرائية واقعية وملموسة قابلة للقياس، بلغة عربية فصحى واضحة ومباشرة.
+5. صغ الجدول في هيكل HTML رسمي أنيق (#1e3a8a، #0f172a، #f8fafc) بدون أي كتل ماركداون (\`\`\` أو ###). ابدأ بـ <table... فوراً.`;
     } else {
       prompt = `You are a master educational measurement and assessment specialist for Sahlah Academy and Al-Furqan School.
-Generate a comprehensive Analytic Grading Rubric for:
+Generate a comprehensive Analytic Grading Rubric strictly tailored to:
 - Subject: ${subject || 'General'}
 - Grade: ${grade || 'Unspecified'}
 - Assignment: ${assignmentTitle || 'Written Task'}
@@ -2319,10 +2481,10 @@ Generate a comprehensive Analytic Grading Rubric for:
         prompt += `\n\nNote: The user uploaded the question paper image. Inspect the image content and tailor the rubric directly to the questions shown on paper.`;
       }
       if (customCriteriaText && customCriteriaText.trim()) {
-        prompt += `\n\nTeacher Custom Criteria:\n"""\n${customCriteriaText.trim()}\n"""\nIncorporate these exact teacher criteria into the rubric table, calibrating weights to sum to ${total} points.`;
+        prompt += `\n\nTeacher Custom Criteria (HIGHEST PRIORITY):\n"""\n${customCriteriaText.trim()}\n"""\nIncorporate these exact teacher criteria into the rubric table, calibrating weights to sum to ${total} points.`;
       }
       prompt += `\n\nRequirements:
-1. 4-5 domain-specific criteria with exact point allocation summing exactly to ${total}.
+1. 4-5 domain-specific criteria aligned strictly to ${subject || 'the subject'} and "${assignmentTitle || 'the task'}" with exact point allocation summing to ${total}.
 2. 4 Performance levels (Exemplary, Proficient, Developing, Beginning) with clear behavioral descriptors.
 3. Output clean, elegant HTML table directly without markdown fences.`;
     }
@@ -2341,7 +2503,7 @@ Generate a comprehensive Analytic Grading Rubric for:
       ];
     }
 
-    const response = await callGemini(contents, { fast: true });
+    const response = await callGemini(contents, { fast: true, preferGemini: Boolean(imageFile?.base64) });
     const rubric = extractHtml(response.text || '');
     return res.status(200).json({ rubric });
   } catch (error: any) {
@@ -2363,53 +2525,67 @@ export async function executeGrade(req: any, res: any) {
     }
 
     const cleanBase64 = imageFile.base64.replace(/^data:image\/[a-z]+;base64,/, '');
+    const domain = detectSubjectDomain(subject || '');
+    const errorCategoryAr =
+      domain === 'math'
+        ? 'حسابية، خطوات حل، تطبيق قوانين، وحدات قياس'
+        : domain === 'science'
+        ? 'علمية، مفاهيمية، معادلات أو وحدات قياس، تفسير علمي'
+        : domain === 'islamic'
+        ? 'مفاهيمية، أحكام شرعية، دقة الاستشهاد والأدلة'
+        : domain === 'arabic'
+        ? 'نحوية، إملائية، أسلوبية، تعبيرية'
+        : 'مفاهيمية، منهجية، دقة الإجابة، ولغوية';
 
     const prompt = isAr
-      ? `أَنْتَ رَئِيسُ لِجَانِ التَّصْحِيحِ وَالْقِيَاسِ التَّرْبَوِيِّ فِي أَكَادِيمِيَّةِ سَهْلَةَ الدَّوْلِيَّةِ وَمَدَارِسِ الْفُرْقَانِ.
-أَمَامَكَ صُورَةٌ حَقِيقِيَّةٌ لِإِجَابَةِ طَالِبٍ مَكْتُوبَةٍ بِخَطِّ الْيَدِ.
-بَيَانَاتُ التَّكْلِيفِ:
-- الْمَادَّةُ: ${subject || 'اللغة العربية'}
-- الصَّفُّ: ${grade || 'غير محدد'}
-- عُنْوَانُ التَّكْلِيفِ: ${assignmentTitle || 'تعبير وكتابة مقال'}
-- الدَّرَجَةُ الْقُصْوَى: ${maxScore} دَرَجَةً.
-${rubricOrModelAnswer ? `\n📌 سُلَّمُ التَّقْدِيرِ وَالْمَعَايِيرُ الْمَرْجِعِيَّةُ الْمُلْزِمَةُ لِلتَّصْحِيحِ:\n${rubricOrModelAnswer}\nقَاعِدَةٌ صَارِمَةٌ: التَزِمْ التِزَاماً حَرْفِيّاً بِمَعَايِيرِ وَدَرَجَاتِ هَذَا السُّلَّمِ فِي رَصْدِ الدَّرَجَاتِ.\n` : ''}
+      ? `أنت رئيس لجان التصحيح والقياس التربوي في أكاديمية سهلة الدولية ومدارس الفرقان، وخبير متخصص في مادة (${subject || 'المادة المحددة'}).
+أمامك صورة حقيقية لإجابة طالب مكتوبة بخط اليد.
+بيانات التكليف:
+- المادة: ${subject || 'غير محددة'}
+- الصف: ${grade || 'غير محدد'}
+- عنوان التكليف: ${assignmentTitle || 'ورقة إجابة طالب'}
+- الدرجة القصوى: ${maxScore} درجة.
+${rubricOrModelAnswer ? `\n📌 سلم التقدير والمعايير المرجعية الملزمة للتصحيح:\n${rubricOrModelAnswer}\nقاعدة صارمة: التزم التزاماً حرفياً بمعايير ودرجات هذا السلم في رصد الدرجات.\n` : ''}
 
-الْمَطْلُوبُ إِخْرَاجُ "تَقْرِيرِ تَقْيِيمٍ وَتَصْحِيحٍ تَرْبَوِيٍّ رَسْمِيٍّ شَامِلٍ" بِكُودِ HTML نَظِيفٍ وَأَنِيقٍ (#1e3a8a، #0f172a، #10b981، #f8fafc) يَتَضَمَّنُ:
-1. صُنْدُوقَ النَّتِيجَةِ الْعَامَّةِ: الدَّرَجَةُ الْمُسْتَحَقَّةُ مِن ${maxScore}، النِّسْبَةُ الْمِئَوِيَّةُ، وَالتَّقْدِيرُ اللَّفْظِيُّ (مُتَمَيِّزٌ / مُتَقَدِّمٌ / مَقْبُولٌ / بِحَاجَةٍ لِدَعْمٍ).
-2. تَفْرِيغَ نَصِّ الطَّالِبِ الْمَكْتُوبِ بِخَطِّ الْيَدِ: اكْتُبْ مَا خَطَّهُ الطَّالِبُ نَصّاً كَمَا هُوَ دَاخِلَ صُنْدُوقٍ مُنَسَّقٍ.
-3. جَدْوَلَ رَصْدِ دَرَجَاتِ سُلَّمِ التَّقْدِيرِ (Rubric Score Breakdown):
-   - جَدْوَلٌ بِأَرْبَعَةِ أَعْمِدَةٍ: (الْمِعْيَارُ | الدَّرَجَةُ الْقُصْوَى | دَرَجَةُ الطَّالِبِ | التَّعْلِيلُ وَالشَّوَاهِدُ مِنَ الْوَرَقَةِ).
-4. جَدْوَلَ رَصْدِ وَتَصْوِيبِ الْأَخْطَاءِ (نَحْوِيَّةٌ، إِمْلَائِيَّةٌ، تَعْبِيرِيَّةٌ):
-   - أَعْمِدَةٌ: (الْخَطَأُ كَمَا كَتَبَهُ الطَّالِبُ | الصَّوَابُ النَّمُوذَجِيُّ | الْقَاعِدَةُ وَالتَّعْلِيلُ).
-5. التَّغْذِيَةَ الرَّاجِعَةَ النَّوْعِيَّةَ:
-   - ✨ أَبْرَزُ نِقَاطِ الْقُوَّةِ وَالتَّمَيُّزِ فِي إِجَابَةِ الطَّالِبِ.
-   - 🎯 فُرَصُ التَّحْسِينِ وَخُطَّةُ التَّطْوِيرِ الْعِلَاجِيَّةِ لِلطَّالِبِ.
+المطلوب إخراج "تقرير تقييم وتصحيح تربوي رسمي شامل" بكود HTML نظيف وأنيق (#1e3a8a، #0f172a، #10b981، #f8fafc) يتضمن:
+1. صندوق النتيجة العامة: الدرجة المستحقة من ${maxScore}، النسبة المئوية، والتقدير اللفظي (متميز / متقدم / مقبول / بحاجة لدعم).
+2. تفريغ نص إجابة الطالب المكتوبة بخط اليد: اكتب ما خطّه الطالب كما هو بأمانة داخل صندوق منسق.
+3. جدول رصد درجات سلم التقدير (Rubric Score Breakdown):
+   - جدول بأربعة أعمدة: (المعيار | الدرجة القصوى | درجة الطالب | التعليل والشواهد من الورقة).
+4. جدول رصد وتصويب الأخطاء (${errorCategoryAr}):
+   - أعمدة: (الخطأ كما كتبه الطالب | الصواب النموذجي | القاعدة العلمية والتعليل).
+5. التغذية الراجعة النوعية:
+   - ✨ أبرز نقاط القوة والتميز في إجابة الطالب.
+   - 🎯 فرص التحسين وخطة التطوير العلاجية للطالب.
 
-أَخْرِجْ كُودَ HTML فَقَطْ دُونَ أَيِّ كُتَلِ مَارْكْدَاوْن (\`\`\` أَوْ ###).`
-      : `You are the lead educational grading expert for Sahlah Academy and Al-Furqan School.
+أخرج كود HTML فقط بدون أي كتل ماركداون (\`\`\` أو ###).`
+      : `You are the lead educational grading expert for Sahlah Academy and Al-Furqan School, specializing in ${subject || 'the assigned subject'}.
 Evaluate this student handwritten submission against the criteria:
-- Subject: ${subject}
-- Grade: ${grade}
-- Assignment: ${assignmentTitle}
+- Subject: ${subject || 'Unspecified'}
+- Grade: ${grade || 'Unspecified'}
+- Assignment: ${assignmentTitle || 'Student Submission'}
 - Max Score: ${maxScore}
-${rubricOrModelAnswer ? `- Reference Rubric:\n${rubricOrModelAnswer}` : ''}
+${rubricOrModelAnswer ? `- Reference Rubric (strictly follow weights & criteria):\n${rubricOrModelAnswer}` : ''}
 Generate a comprehensive, formal grading report in clean HTML including:
 1. Overall Score Box (${maxScore} max, percentage, and achievement level).
 2. Complete verbatim transcription of student's handwriting.
-3. Rubric Breakdown Table (Criterion, Max Score, Earned Score, Justification).
-4. Error Analysis & Correction Table (Student Error, Correct Form, Rule).
+3. Rubric Breakdown Table (Criterion, Max Score, Earned Score, Justification with evidence from the paper).
+4. Subject-Specific Error Analysis & Correction Table (Student Error, Correct Form, Concept/Rule).
 5. Actionable Strengths and Next Steps.
 Return clean HTML only without markdown fences.`;
 
-    const response = await callGemini([
-      {
-        inlineData: {
-          mimeType: imageFile.mimeType || 'image/png',
-          data: cleanBase64,
+    const response = await callGemini(
+      [
+        {
+          inlineData: {
+            mimeType: imageFile.mimeType || 'image/png',
+            data: cleanBase64,
+          },
         },
-      },
-      { text: prompt },
-    ]);
+        { text: prompt },
+      ],
+      { fast: true, preferGemini: true }
+    );
 
     const html = extractHtml(response.text || '');
     return res.status(200).json({ html });
@@ -2438,43 +2614,42 @@ export async function executeTranslate(req: any, res: any) {
     }
 
     const isTargetAr = targetLang === 'ar';
-    const targetDir = isTargetAr ? 'rtl' : 'ltr';
+    const { sanitized: sanitizedHtml, placeholders } = stripBase64ImagesForAi(htmlContent);
 
     const systemPrompt = isTargetAr
-      ? `أَنْتَ مُتَرْجِمٌ أَكَادِيمِيٌّ وَتَرْبَوِيٌّ مُتَخَصِّصٌ فِي تَرْجَمَةِ الْمَنَاهِجِ وَالْمَوَادِّ التَّعْلِيمِيَّةِ وَالِاخْتِبَارَاتِ وَالْخُطَطِ الدِّرَاسِيَّةِ.
-مَهَمَّتُكَ: تَرْجَمَةُ مُحْتَوَى كُودِ الـ HTML التَّالِي بِدِقَّةٍ أَكَادِيمِيَّةٍ عَالِيَةٍ إِلَى اللُّغَةِ الْعَرَبِيَّةِ الْمُعَاصِرَةِ مَعَ ضَبْطِ الْمُصْطَلَحَاتِ التَّرْبَوِيَّةِ.
+      ? `أنت مترجم أكاديمي وتربوي متخصص في ترجمة المناهج والمواد التعليمية والاختبارات والخطط الدراسية.
+مهمتك: ترجمة محتوى كود الـ HTML التالي بدقة أكاديمية عالية إلى اللغة العربية المعاصرة مع ضبط المصطلحات التربوية والعلمية.
 
-شُرُوطٌ صَارِمَةٌ جِدّاً:
-1. الْحِفَاظُ التَّامُّ وَالْمُطْلَقُ عَلَى جَمِيعِ وُسُومِ الـ HTML بِلَا اسْتِثْنَاءٍ (الجداول <table>، <thead>، <tbody>، <tr>، <th>، <td>، والقوائم <ul>، <ol>، <li>، والفقرات <p>، والعناوين <h1>، <h2>، <h3>، والخيارات والأنماط style، والفئات class، والمعرّفات id).
-2. لَا تُغَيِّرْ أَيَّ مَسَارَاتٍ أَوْ خَصَائِصَ تَقْنِيَّةٍ (attributes).
-3. ضَعْ اتِّجَاهَ الْحَاوِيَةِ الرَّئِيسِيَّةِ dir="rtl" وَاضْبِطْ الْمُحَاذَاةَ لِلْيَمِينِ text-align: right حَيْثُمَا كَانَ مُنَاسِباً.
-4. تَرْجِمْ فَقَطْ النُّصُوصَ الظَّاهِرَةَ لِلْقَارِئِ وَعَنَاوِينَ الْأَسْئِلَةِ وَالْخِيَارَاتِ وَالْجَدَاوِلِ.
-5. مَمْنُوعٌ مَنْعاً بَاتّاً إِضَافَةُ أَيِّ كُتَلِ مَارْكْدَاوْنِ (مِثْل \`\`\`html أَوْ \`\`\`). أَخْرِجْ كُودَ HTML النَّقِيَّ فَقَطْ بِدَايَةً مِنْ أَوَّلِ حَرْفٍ.`
+شروط صارمة:
+1. الحفاظ التام على جميع وسوم الـ HTML بلا استثناء (<table>، <thead>، <tbody>، <tr>، <th>، <td>، <ul>، <ol>، <li>، <p>، <h1>-<h6>، style، class، id) وأي رموز مؤقتة مثل __AI_IMG_DATA_0__ كما هي حرفياً دون تعديل.
+2. لا تغيّر أي مسارات أو خصائص تقنية (attributes).
+3. اضبط اتجاه الحاوية الرئيسية إلى dir="rtl" والمحاذاة لليمين text-align: right حيثما كان مناسباً.
+4. ترجم فقط النصوص الظاهرة للقارئ وعناوين الأسئلة والخيارات والجداول، دون حذف أي جزء من المحتوى.
+5. ممنوع إضافة أي كتل ماركداون (\`\`\`html أو \`\`\`). أخرج كود HTML النقي فقط.`
       : `You are an expert academic and educational translator specializing in K-12 curricula, lesson plans, rubrics, presentations, worksheets, and assessment banks.
 Your task: Translate the provided educational HTML content accurately into standard academic English.
 
 STRICT REQUIREMENTS:
-1. STRICTLY PRESERVE all HTML tag structures, elements, and attributes without alteration (<table>, <thead>, <tbody>, <tr>, <th>, <td>, <ul>, <ol>, <li>, <p>, <h1>-<h6>, <div>, <span>, style, class, id).
+1. STRICTLY PRESERVE all HTML tag structures, elements, attributes, and any placeholder tokens like __AI_IMG_DATA_0__ verbatim without alteration.
 2. Do NOT change technical attributes, IDs, or structural markup.
 3. Update top container attributes to dir="ltr" and text-align: left where appropriate for English readability.
-4. Translate ONLY the visible human-readable academic text, headings, prompts, options, table contents, and questions.
+4. Translate ONLY the visible human-readable academic text, headings, prompts, options, table contents, and questions without omitting any section.
 5. ABSOLUTELY NO markdown code blocks or fences (no \`\`\`html or \`\`\`). Return pure, valid HTML only starting from the very first character.`;
 
-    const userMessage = `Here is the HTML code to translate to ${isTargetAr ? 'Arabic' : 'English'}:\n\n${htmlContent}`;
+    const fullPrompt = `${systemPrompt}\n\nHere is the HTML code to translate to ${isTargetAr ? 'Arabic' : 'English'}:\n\n${sanitizedHtml}`;
 
-    const response = await callGemini([
-      { text: systemPrompt },
-      { text: userMessage },
-    ]);
+    const response = await callGemini(fullPrompt, {
+      fast: true,
+      preferGemini: fullPrompt.length > GROQ_MAX_PROMPT_CHARS,
+    });
 
     let translatedHtml = extractHtml(response.text || '');
-
-    // Cleanup any lingering markdown fences if any
     translatedHtml = translatedHtml
       .replace(/^```html\s*/i, '')
       .replace(/^```\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
+    translatedHtml = restoreBase64Images(translatedHtml, placeholders);
 
     return res.status(200).json({
       success: true,
@@ -2597,61 +2772,89 @@ export async function executeVoiceToLesson(req: any, res: any) {
 
     const isAr = contentLanguage === 'ar';
 
-    // 2. Fast Structured NLP Parsing (Fast mode: Groq llama-3.3-70b-versatile or Gemini flash-lite)
+    // 2. Fast Structured NLP Parsing (Unbiased extraction from voice transcript)
     let parsed: any = {
-      subject: targetSubject || (isAr ? 'العلوم' : 'Science'),
-      grade: targetGrade || (isAr ? 'الصف التاسع' : 'Grade 9'),
-      lessonTitle: activeTranscript.slice(0, 40).trim(),
+      subject: targetSubject || '',
+      grade: targetGrade || '',
+      lessonTitle: activeTranscript.slice(0, 60).trim(),
       duration: isAr ? '45 دقيقة' : '45 min',
       keyActivities: activeTranscript,
     };
 
     const parseStart = Date.now();
     try {
-      const parserPrompt = `You are a fast educational NLP parser. Extract metadata from this voice transcript: "${activeTranscript}". Return JSON ONLY:
-{"subject": "${isAr ? 'العلوم' : 'Science'}", "grade": "${isAr ? 'الصف التاسع' : 'Grade 9'}", "lessonTitle": "Brief Title", "duration": "${isAr ? '45 دقيقة' : '45 min'}", "keyActivities": "Brief summary"}`;
+      const parserPrompt = `You are a precise educational metadata extractor.
+Analyze this teacher's spoken request carefully:
+"""
+${activeTranscript}
+"""
+Extract the EXACT subject, grade level, lesson title, duration, and requested activities mentioned or clearly implied by the transcript.
+Do NOT guess "Science" or "Grade 9" unless the transcript actually refers to them; leave "subject" or "grade" as "" if not mentioned.
+Return STRICT JSON ONLY (no markdown):
+{
+  "subject": "<exact subject inferred from transcript in ${isAr ? 'Arabic' : 'English'}, or empty string>",
+  "grade": "<exact grade mentioned in transcript in ${isAr ? 'Arabic' : 'English'}, or empty string>",
+  "lessonTitle": "<concise exact lesson title from transcript>",
+  "duration": "<duration if mentioned, otherwise '${isAr ? '45 دقيقة' : '45 min'}'>",
+  "keyActivities": "<all specific activities, strategies, or constraints requested by the teacher>"
+}`;
 
-      const parseResponse = await callGemini(parserPrompt, { fast: true, model: 'gemini-3.1-flash-lite' });
+      const parseResponse = await callGemini(parserPrompt, {
+        fast: true,
+        responseMimeType: 'application/json',
+      });
       const cleanJson = (parseResponse.text || '')
         .replace(/```json/gi, '')
         .replace(/```/g, '')
         .trim();
-      const extracted = JSON.parse(cleanJson);
-      parsed = { ...parsed, ...extracted };
+      const jsonMatch = cleanJson.match(/\{[\s\S]*\}/);
+      const extracted = JSON.parse(jsonMatch ? jsonMatch[0] : cleanJson);
+      parsed = {
+        subject: extracted.subject?.trim() || parsed.subject,
+        grade: extracted.grade?.trim() || parsed.grade,
+        lessonTitle: extracted.lessonTitle?.trim() || parsed.lessonTitle,
+        duration: extracted.duration?.trim() || parsed.duration,
+        keyActivities: extracted.keyActivities?.trim() || parsed.keyActivities,
+      };
       console.log(`[VoiceToLesson] Metadata parsed in ${Date.now() - parseStart}ms:`, parsed.lessonTitle);
     } catch (parseErr: any) {
       console.warn(`[VoiceToLesson] Parse fallback triggered after ${Date.now() - parseStart}ms:`, parseErr?.message);
     }
 
-    // Override with explicit inputs if provided
-    if (targetSubject) parsed.subject = targetSubject;
-    if (targetGrade) parsed.grade = targetGrade;
+    // Override with explicit inputs only if parsed was empty, or prioritize explicit dropdown selection if provided
+    if (!parsed.subject && targetSubject) parsed.subject = targetSubject;
+    if (!parsed.grade && targetGrade) parsed.grade = targetGrade;
+    if (!parsed.subject) parsed.subject = isAr ? 'عام' : 'General';
+    if (!parsed.grade) parsed.grade = isAr ? 'المرحلة الدراسية المناسبة للموضوع' : 'Appropriate Grade Level';
 
     // If autoGenerate is false, return the extracted parameters immediately
     if (!autoGenerate) {
       return res.status(200).json({ success: true, transcript: activeTranscript, parsed });
     }
 
-    // 3. Generate the complete official lesson plan immediately using Dual-Engine (Gemini Primary + Groq Fallback)
+    // 3. Generate the complete official lesson plan immediately using Fast Engine (Groq Primary -> Gemini Fallback)
     const genStart = Date.now();
     const settings = {
-      subject: parsed.subject || (isAr ? 'العلوم' : 'Science'),
-      grade: parsed.grade || (isAr ? 'الصف التاسع' : 'Grade 9'),
+      subject: parsed.subject,
+      grade: parsed.grade,
       duration: parsed.duration || (isAr ? '45 دقيقة' : '45 min'),
       studentLevel: isAr ? 'متوسط' : 'Intermediate',
       teacherName: isAr ? 'المعلم الفاضل' : 'Master Teacher',
-      lessonTitle: parsed.lessonTitle || (isAr ? 'خطة الدرس النموذجية' : 'Sample Lesson'),
+      lessonTitle: parsed.lessonTitle || activeTranscript.slice(0, 60).trim(),
       contentLanguage,
       institution,
-      teacherPrompt: `توجيهات صوتية مباشرة من المعلم:
-- الأنشطة المحددة: ${parsed.keyActivities || activeTranscript}
-- النص الصوتي الكامل للمعلم: "${activeTranscript}"`,
+      teacherPrompt: isAr
+        ? `توجيهات صوتية مباشرة من المعلم (التزم بها حرفياً):\n- الأنشطة المطلوبة: ${parsed.keyActivities || activeTranscript}\n- النص الصوتي الكامل للمعلم: "${activeTranscript}"`
+        : `Direct voice instructions from the teacher (follow strictly):\n- Requested activities: ${parsed.keyActivities || activeTranscript}\n- Full voice transcript: "${activeTranscript}"`,
     };
 
     const prompt = buildBasePrompt(settings, 'lesson-plan');
 
-    console.log(`[VoiceToLesson] Starting lesson plan generation via Dual-Engine...`);
-    const genResponse = await callGemini(prompt);
+    console.log(`[VoiceToLesson] Starting lesson plan generation via Fast Dual-Engine...`);
+    const genResponse = await callGemini(prompt, {
+      fast: true,
+      preferGemini: prompt.length > GROQ_MAX_PROMPT_CHARS,
+    });
     console.log(`[VoiceToLesson] Lesson plan generated in ${Date.now() - genStart}ms via [${genResponse.engine || 'dual-engine'}]`);
 
     const htmlContent = extractHtml(genResponse.text || '');
@@ -2696,61 +2899,64 @@ export async function executeDifferentiate(req: any, res: any) {
     }
 
     const isAr = targetLang === 'ar';
+    const { sanitized: sanitizedHtml, placeholders } = stripBase64ImagesForAi(htmlContent);
+
     const modeInstructions: Record<string, string> = {
       'easy-read': isAr
-        ? `الْمَسَارُ: تَبْسِيطُ الْقِرَاءَةِ وَدَعْمُ صُعُوبَاتِ التَّعَلُّمِ (Easy-Read & Dyslexia / SEN Support):
-1. أَعِدْ صِيَاغَةَ الْفِقَرَاتِ الطَّوِيلَةِ إِلَى جُمَلٍ وَاضِحَةٍ وَمُبَاشِرَةٍ وَمُتَسَلْسِلَةٍ نَقَاطِيّاً.
-2. ضَعْ كُلَّ مَفْهُومٍ صَعْبٍ مَعَ تَعْرِيفٍ مُبَسَّطٍ دَاخِلَ بَطَاقَةٍ صَغِيرَةٍ (Vocabulary Box) بِخَلْفِيَّةٍ هَادِئَةٍ #f0fdf4.
-3. زَوِّدْ كُلَّ سُؤَالٍ أَوْ نَشَاطٍ بِتَلْمِيحٍ مُسَاعِدٍ (Scaffolding Hint) يَبْدَأُ بِـ: 💡 تَلْمِيحٌ مُسَاعِدٌ لِلْحَلِّ.
-4. فِي الْأَسْئِلَةِ، بَسِّطْ الْخِيَارَاتِ لِتَكُونَ 3 خِيَارَاتٍ وَاضِحَةً دُونَ تَشْتِيتٍ، وَأَبْرِزْ الْكَلِمَاتِ الْمِفْتَاحِيَّةَ بِالْخَطِّ الْعَرِيضِ.
-5. حَافِظْ عَلَى الْأَهْدَافِ الْأَسَاسِيَّةِ لِلدَّرْسِ مَعَ خَفْضِ الْعِبْءِ الْمَعْرِفِيِّ وَصُعُوبَاتِ الْقِرَاءَةِ.`
+        ? `المسار: تبسيط القراءة ودعم صعوبات التعلم (Easy-Read & Dyslexia / SEN Support):
+1. أعد صياغة الفقرات الطويلة إلى جمل واضحة ومباشرة ومتسلسلة نقطياً.
+2. ضع كل مفهوم صعب مع تعريف مبسط داخل بطاقة صغيرة (Vocabulary Box) بخلفية هادئة #f0fdf4.
+3. زوّد كل سؤال أو نشاط بتلميح مساعد (Scaffolding Hint) يبدأ بـ: 💡 تلميح مساعد للحل.
+4. في الأسئلة، بسّط الخيارات لتكون 3 خيارات واضحة دون تشتيت، وأبرز الكلمات المفتاحية بالخط العريض.
+5. حافظ على نفس موضوع الدرس وأهدافه الأساسية دون تغيير المحتوى العلمي، مع خفض العبء المعرفي وصعوبات القراءة.`
         : `MODE: Easy-Read & SEN/Dyslexia Support:
 1. Simplify complex syntactic structures into concise, bulleted steps.
 2. Scaffold difficult concepts with a supportive "Word Bank / Concept Box" with calm background #f0fdf4.
 3. Provide helpful thinking hints (💡 Scaffolding Hint) alongside assessment tasks.
 4. Reduce cognitive clutter in questions (highlight key operative words in bold).
-5. Retain core instructional rigor while eliminating decoding barriers.`,
+5. Retain the exact original topic and core instructional rigor while eliminating decoding barriers.`,
 
       gifted: isAr
-        ? `الْمَسَارُ: الْإِثْرَاءُ وَالتَّحَدِّي لِلْمَوْهُوبِينَ وَالْمُتَفَوِّقِينَ (Gifted & Talented Enrichment):
-1. ارْفَعْ سَقْفَ التَّحَدِّي الْمَعْرِفِيِّ إِلَى مُسْتَوَيَاتِ بِلُومَ الْعُلْيَا (التحليل، التقييم، والابتكار - DOK 3 & DOK 4).
-2. حَوِّلْ الْأَسْئِلَةَ النَّمَطِيَّةَ إِلَى مَهَامِّ اسْتِقْصَاءٍ مَفْتُوحَةِ النِّهَايَةِ (Open-ended Inquiry Challenges).
-3. ارْبِطْ الْمَفَاهِيمَ بِسِيَاقَاتٍ عِلْمِيَّةٍ أَوْ وَاقِعِيَّةٍ مُعَاصِرَةٍ وَمُعْضِلَاتٍ أَخْلَاقِيَّةٍ أَوْ بِيئِيَّةٍ أَوْ تِقْنِيَّةٍ.
-4. أَضِفْ قِسْماً مُمَيَّزاً بِعُنْوَانِ: 🌟 "تَحَدِّي الْمُبْتَكِرِينَ الصِّغَارِ / تَعَمُّقٌ إِثْرَائِيٌّ" يَتَطَلَّبُ بِنَاءَ فَرَضِيَّاتٍ وَابْتِكَارَ حُلُولٍ غَيْرِ مَأْلُوفَةٍ.`
+        ? `المسار: الإثراء والتحدي للموهوبين والمتفوقين (Gifted & Talented Enrichment):
+1. ارفع سقف التحدي المعرفي إلى مستويات بلوم العليا (التحليل، التقييم، والابتكار - DOK 3 & DOK 4) حول نفس موضوع المحتوى الأصلي.
+2. حوّل الأسئلة النمطية إلى مهام استقصاء مفتوحة النهاية (Open-ended Inquiry Challenges).
+3. اربط المفاهيم بسياقات علمية أو واقعية معاصرة ومعضلات تطبيقية.
+4. أضف قسماً مميزاً بعنوان: 🌟 "تحدي المبتكرين / تعمق إثرائي" يتطلب بناء فرضيات وابتكار حلول غير مألوفة.`
         : `MODE: Gifted & Talented Enrichment:
-1. Elevate cognitive depth to higher-order Bloom levels (Analysis, Evaluation, Creation - DOK 3 & 4).
+1. Elevate cognitive depth to higher-order Bloom levels (Analysis, Evaluation, Creation - DOK 3 & 4) strictly on the same original topic.
 2. Replace routine recall with open-ended inquiry, authentic dilemma analysis, and synthesis.
 3. Add a dedicated section: 🌟 "Advanced Innovator Challenge" requiring student hypothesis formulation and creative design.`,
 
       'visual-organizer': isAr
-        ? `الْمَسَارُ: الْمُنَظَّمَاتُ الْبَصَرِيَّةُ وَالْمُخَطَّطَاتُ الذِّهْنِيَّةُ (Visual Graphic Organizers):
-1. حَوِّلْ النُّصُوصَ السَّرْدِيَّةَ إِلَى جَدَاوِلَ بَصَرِيَّةٍ مُقَارِنَةٍ (Comparison Tables) مَعَ أَعْمِدَةٍ وَاضِحَةٍ وَتَدَرُّجَاتٍ لَوْنِيَّةٍ.
-2. صَمِّمْ مَصْفُوفَةَ تَفْكِيرٍ بَصَرِيَّةً كَامِلَةً (مِثْل: مُخَطَّط KWL: مَاذَا أَعْرِفُ؟ مَاذَا أُرِيدُ أَنْ أَعْرِفَ؟ مَاذَا تَعَلَّمْتُ؟).
-3. صَمِّمْ مُخَطَّطَ تَدَفُّقٍ إِجْرَائِيٍّ (Flowchart Sequence) أَوْ جَدْوَلَ مُقَارَنَةِ فِينْ (Venn Diagram Matrix) لِلْمَفَاهِيمِ الْمُتَقَاطِعَةِ.
-4. اسْتَخْدِمْ الصُّنَادِيقَ وَالْأَيْقُونَاتِ الْبَصَرِيَّةَ لِتَيْسِيرِ الْفَهْمِ الْبَصَرِيِّ السَّرِيعِ.`
+        ? `المسار: المنظمات البصرية والمخططات الذهنية (Visual Graphic Organizers):
+1. حوّل النصوص السردية في المحتوى الأصلي إلى جداول بصرية مقارنة (Comparison Tables) بأعمدة واضحة وتدرجات لونية.
+2. صمّم مصفوفة تفكير بصرية كاملة مرتبطة بنفس الدرس (مثل: مخطط KWL: ماذا أعرف؟ ماذا أريد أن أعرف؟ ماذا تعلمت؟).
+3. صمّم مخطط تدفق إجرائي (Flowchart Sequence) أو جدول مقارنة (Venn Diagram Matrix) للمفاهيم المتقاطعة.
+4. استخدم الصناديق والأيقونات البصرية لتيسير الفهم البصري السريع.`
         : `MODE: Visual Graphic Organizers & Concept Scaffolds:
-1. Transform narrative passages into structured visual comparison tables and matrices.
-2. Embed active graphic organizers (e.g. KWL Matrix: Know / Want to Know / Learned, Venn Comparison, Step Flowchart).
+1. Transform narrative passages from the original content into structured visual comparison tables and matrices.
+2. Embed active graphic organizers strictly tied to this lesson (e.g. KWL Matrix: Know / Want to Know / Learned, Venn Comparison, Step Flowchart).
 3. Use high-contrast table styling, clean iconography, and fillable visual blanks.`,
     };
 
     const chosenInstruction = modeInstructions[mode] || modeInstructions['easy-read'];
 
     const systemPrompt = `You are a master educational inclusion and curriculum adaptation specialist.
-TASK: Adapt the provided educational HTML content according to the requested differentiation pathway.
+TASK: Adapt the provided educational HTML content according to the requested differentiation pathway while staying 100% faithful to the original topic and subject.
 
 ${chosenInstruction}
 
 STRICT HTML RULES:
-1. STRICTLY PRESERVE essential HTML table structures, headings, and clean semantics.
+1. STRICTLY PRESERVE essential HTML table structures, headings, clean semantics, and any placeholder tokens like __AI_IMG_DATA_0__ verbatim.
 2. Return PURE, VALID HTML without markdown fences (\`\`\`html or \`\`\`).
-3. Set appropriate dir="${isAr ? 'rtl' : 'ltr'}" and academic fonts.
+3. Set appropriate dir="${isAr ? 'rtl' : 'ltr'}" and language (${isAr ? 'Arabic' : 'English'}).
 4. Ensure the output is ready to render directly inside a rich text editor.`;
 
-    const response = await callGemini([
-      { text: systemPrompt },
-      { text: `Here is the HTML content to adapt:\n\n${htmlContent}` },
-    ]);
+    const fullPrompt = `${systemPrompt}\n\nHere is the HTML content to adapt:\n\n${sanitizedHtml}`;
+    const response = await callGemini(fullPrompt, {
+      fast: true,
+      preferGemini: fullPrompt.length > GROQ_MAX_PROMPT_CHARS,
+    });
 
     let adaptedHtml = extractHtml(response.text || '');
     adaptedHtml = adaptedHtml
@@ -2758,6 +2964,7 @@ STRICT HTML RULES:
       .replace(/^```\s*/i, '')
       .replace(/\s*```$/i, '')
       .trim();
+    adaptedHtml = restoreBase64Images(adaptedHtml, placeholders);
 
     return res.status(200).json({
       success: true,
@@ -2786,23 +2993,53 @@ export async function executeAddDokQuestion(req: any, res: any) {
         ? (isAr ? 'DOK 4: تفكير موسع وابتكار وتصميم حلول' : 'DOK 4: Extended Thinking & Innovation')
         : (isAr ? 'DOK 3: تفكير استراتيجي وتبرير ونقد تحليلي' : 'DOK 3: Strategic & Critical Thinking');
 
-    const prompt = `You are an educational assessment expert specializing in Bloom's Revised Taxonomy and Webb's Depth of Knowledge (DOK).
-Based on the following lesson/assessment content, generate ONE exceptional, high-rigor ${levelLabel} question.
+    const bloomLabel =
+      bloomType === 'creation'
+        ? (isAr ? 'الابتكار والتصميم (Create)' : 'Create / Design')
+        : bloomType === 'evaluation'
+        ? (isAr ? 'التقويم والنقد وإصدار الأحكام (Evaluate)' : 'Evaluate / Critique')
+        : (isAr ? 'التحليل والاستنتاج (Analyze)' : 'Analyze / Infer');
 
-Content snippet:
-${currentHtml.slice(0, 1500)}
+    // CRITICAL: Extract plain readable lesson text instead of raw HTML (which starts with huge base64 logos!)
+    const lessonPlainText = extractPlainLessonText(currentHtml).slice(0, 2800);
+
+    const prompt = isAr
+      ? `أنت خبير في القياس والتقويم التربوي وفق تصنيف بلوم المنقح ومستويات عمق المعرفة (Webb's DOK).
+بناءً على نص الدرس / الاختبار الحقيقي التالي حصراً، صمّم سؤال تفكير عليا واحداً متميزاً بمستوى (${levelLabel}) ومهارة بلوم (${bloomLabel}):
+
+"""
+${lessonPlainText || 'محتوى تعليمي عام'}
+"""
+
+الشروط الإلزامية:
+1. يجب أن يكون السؤال مرتبطاً بنسبة 100% بالموضوع والمفاهيم الواردة في النص أعلاه فقط (ممنوع تماماً الانحراف إلى موضوع آخر).
+2. أخرج كود HTML نقي فقط (بدون أي أسوار ماركداون \`\`\`html).
+3. نسّق السؤال داخل صندوق بارز أنيق (border: 2px solid ${dokLevel === 4 ? '#7c3aed' : '#0284c7'}; background: ${dokLevel === 4 ? '#faf5ff' : '#f0f9ff'}; border-radius: 10px; padding: 16px; margin: 16px 0;) مع dir="rtl".
+4. يجب أن يتضمن الصندوق:
+   - شارة المستوى: [${levelLabel} — ${bloomLabel}]
+   - نص السؤال (سيناريو واقعي أو مسألة تحليلية تتطلب التبرير والاستدلال من صلب الدرس)
+   - الإجابة النموذجية المختصرة والواضحة
+   - محاور توزيع الدرجات (Rubric من 4 درجات).
+5. اكتب بلغة عربية فصحى واضحة وسلسة تناسب مادة النص ومرحلته.`
+      : `You are an educational assessment expert specializing in Bloom's Revised Taxonomy and Webb's Depth of Knowledge (DOK).
+Strictly based on the actual lesson/assessment text below, generate ONE high-rigor question at [${levelLabel}] targeting Bloom's [${bloomLabel}]:
+
+"""
+${lessonPlainText || 'General educational content'}
+"""
 
 Requirements:
-1. Pure HTML snippet (no \`\`\` fences).
-2. Styled in an elegant callout box with a distinctive border (#0284c7 or #7c3aed), soft background (#f0f9ff or #faf5ff), and padding.
-3. Include:
-   - Level Badge: [${levelLabel}]
-   - Question Stem (Problem-based, scenario-driven, requires justification and evidence)
-   - Exemplary Model Answer (الإجابة النموذجية ومعايير التصحيح)
-   - Scoring Rubric Criteria (محاور توزيع الدرجات: 4 درجات).
-4. Language: ${isAr ? 'Arabic with 100% full diacritics' : 'English'}.`;
+1. The question MUST be 100% grounded in the exact subject, concepts, and grade level present in the text above. Do NOT invent an unrelated topic.
+2. Pure HTML snippet only (no \`\`\` markdown fences).
+3. Style in a clean callout box (border: 2px solid ${dokLevel === 4 ? '#7c3aed' : '#0284c7'}; background: ${dokLevel === 4 ? '#faf5ff' : '#f0f9ff'}; border-radius: 10px; padding: 16px; margin: 16px 0;) with dir="ltr".
+4. Include:
+   - Level Badge: [${levelLabel} — ${bloomLabel}]
+   - Question Stem (scenario-driven, requires justification and evidence grounded in the lesson)
+   - Exemplary Model Answer
+   - Scoring Rubric Criteria (4 points breakdown).
+5. Write in clear academic English.`;
 
-    const response = await callGemini(prompt);
+    const response = await callGemini(prompt, { fast: true });
     let questionHtml = extractHtml(response.text || '');
     questionHtml = questionHtml
       .replace(/^```html\s*/i, '')
@@ -2898,21 +3135,23 @@ export async function executePdfOcr(req: any, res: any) {
  */
 export async function executePresentationCopilot(req: any, res: any) {
   try {
-    const { action, pointText, slide, variant, subject = 'عام', grade = '', lang = 'ar' } = req.body || {};
-    const isAr = lang === 'ar';
+    const { action, pointText, slide, variant, subject = '', grade = '', lang = 'ar' } = req.body || {};
+    const isAr = lang !== 'en';
+    const safeSubject = subject || (isAr ? 'عام' : 'General');
 
     if (action === 'differentiated_slide') {
       const isRemedial = variant === 'remedial';
-      const prompt = isRemedial
-        ? `أنت خبير تربوي متخصص في تفريد التعليم وعلاج صعوبات التعلم.
+      const prompt = isAr
+        ? isRemedial
+          ? `أنت خبير تربوي متخصص في تفريد التعليم وعلاج صعوبات التعلم.
 المهمة: توليد شريحة بوربوينت علاجية/داعمة (Remedial Scaffolding Slide) تبسط المفهوم الوارد في الشريحة التالية للمتعثرين وصغار السن.
-المادة: ${subject} | الصف: ${grade}
+المادة: ${safeSubject} | الصف: ${grade}
 الشريحة الأصلية:
 العنوان: ${slide?.title || ''}
 النقاط: ${(slide?.points || []).join(' - ')}
 
 الشروط:
-1. صياغة 2 إلى 3 نقاط بصرية مباشرة شديدة الوضوح والتسلسل.
+1. صياغة 2 إلى 3 نقاط بصرية مباشرة شديدة الوضوح والتسلسل مرتبطة تماماً بنفس الشريحة.
 2. استخدام تمثيل مبسط أو تشبيه حسي قريب من ذهن الطالب.
 3. سيناريو شرح للمعلم يتضمن خطوة تمهيدية داعمة.
 4. إرجاع النتيجة بصيغة JSON حصراً بهذا الهيكل فقط بدون ماركداون:
@@ -2924,16 +3163,16 @@ export async function executePresentationCopilot(req: any, res: any) {
   "teacherScript": "سيناريو توجيه المعلم للمتعثرين...",
   "discussionPrompt": "سؤال تأكيدي للتحقق من الفهم..."
 }`
-        : `أنت خبير تربوي متخصص في رعاية الموهوبين والتعليم المتمايز.
+          : `أنت خبير تربوي متخصص في رعاية الموهوبين والتعليم المتمايز.
 المهمة: توليد شريحة بوربوينت إثرائية متقدمة (Gifted & Talented Enrichment Slide) تعمق المفهوم بمستويات تفكير عليا (DOK 3 / DOK 4) للطلاب المتفوقين.
-المادة: ${subject} | الصف: ${grade}
+المادة: ${safeSubject} | الصف: ${grade}
 الشريحة الأصلية:
 العنوان: ${slide?.title || ''}
 النقاط: ${(slide?.points || []).join(' - ')}
 
 الشروط:
-1. صياغة 2 إلى 3 نقاط تمثل تحدياً استقصائياً، معضلة واقعية، أو تطبيقاً ابتكارياً مفتوح النهاية.
-2. الربط بالسياق المعاصر أو التكنولوجيا الحديثة.
+1. صياغة 2 إلى 3 نقاط تمثل تحدياً استقصائياً أو تطبيقاً تحليلياً مفتوح النهاية مرتبطاً بنفس الشريحة.
+2. الربط بالسياق المعاصر أو التطبيقات الواقعية.
 3. سيناريو شرح للمعلم لإدارة النقاش الفكري.
 4. إرجاع النتيجة بصيغة JSON حصراً بهذا الهيكل فقط بدون ماركداون:
 {
@@ -2943,9 +3182,49 @@ export async function executePresentationCopilot(req: any, res: any) {
   "points": ["تحدي استقصائي 1", "تطبيق تحليلي 2"],
   "teacherScript": "سيناريو المعلم لإدارة العصف الذهني...",
   "discussionPrompt": "سؤال تفكير ناقد مفتوح النهاية..."
+}`
+        : isRemedial
+          ? `You are a differentiated instruction and learning-support specialist.
+Task: Create a Remedial Scaffolding Slide that simplifies the exact concept from the slide below for struggling learners.
+Subject: ${safeSubject} | Grade: ${grade}
+Original Slide:
+Title: ${slide?.title || ''}
+Points: ${(slide?.points || []).join(' - ')}
+
+Requirements:
+1. Write 2–3 crystal-clear, step-by-step bullet points strictly tied to the slide concept.
+2. Use a concrete analogy or relatable everyday example.
+3. Provide a supportive teacher script and a quick check-for-understanding question.
+4. Return STRICT JSON ONLY (no markdown):
+{
+  "title": "Simplified Scaffolding Slide Title",
+  "category": "Remedial Support",
+  "layout": "split",
+  "points": ["Point 1", "Point 2", "Point 3"],
+  "teacherScript": "Step-by-step teacher explanation...",
+  "discussionPrompt": "Quick check-for-understanding question..."
+}`
+          : `You are a Gifted & Talented enrichment specialist.
+Task: Create an Enrichment Slide elevating the exact concept below to DOK 3 / DOK 4 higher-order thinking.
+Subject: ${safeSubject} | Grade: ${grade}
+Original Slide:
+Title: ${slide?.title || ''}
+Points: ${(slide?.points || []).join(' - ')}
+
+Requirements:
+1. Write 2–3 points presenting an inquiry challenge, real-world dilemma, or creative synthesis tied strictly to the slide topic.
+2. Provide a teacher facilitation script and an open-ended critical thinking prompt.
+3. Return STRICT JSON ONLY (no markdown):
+{
+  "title": "Advanced Enrichment Slide Title",
+  "category": "Gifted Enrichment 🌟",
+  "layout": "split",
+  "points": ["Inquiry Challenge 1", "Analytical Application 2"],
+  "teacherScript": "Teacher facilitation script...",
+  "discussionPrompt": "Open-ended critical thinking question..."
 }`;
 
-      const aiResponse = await callGemini(prompt, { fast: true, model: 'gemini-4-hydrogen', responseMimeType: 'application/json' });
+      const aiResponse = await callGemini(prompt, { fast: true, responseMimeType: 'application/json' });
       const cleanJson = (aiResponse.text || '')
         .replace(/```json/gi, '')
         .replace(/```/g, '')
@@ -2960,38 +3239,61 @@ export async function executePresentationCopilot(req: any, res: any) {
 
       return res.status(200).json({
         success: true,
-        slide: generatedSlideData || {
-          title: isRemedial ? `تبسيط: ${slide?.title || ''}` : `إثراء وتحدي: ${slide?.title || ''}`,
-          category: isRemedial ? 'دعم علاجي' : 'إثراء للموهوبين',
-          layout: 'split',
-          points: isRemedial ? ['فهم المفهوم خطوة بخطوة', 'مثال بصري مباشر'] : ['تحليل التأثير والأسباب', 'ابتكار حلول بديلة'],
-          teacherScript: isRemedial ? 'وجه الطلاب لتأمل المثال الحسي.' : 'اطرح التحدي ودع الطلاب يناقشون في مجموعات.',
-        },
+        slide: generatedSlideData || (isAr
+          ? {
+              title: isRemedial ? `تبسيط: ${slide?.title || ''}` : `إثراء وتحدي: ${slide?.title || ''}`,
+              category: isRemedial ? 'دعم علاجي' : 'إثراء للموهوبين',
+              layout: 'split',
+              points: isRemedial ? ['فهم المفهوم خطوة بخطوة', 'مثال بصري مباشر'] : ['تحليل التأثير والأسباب', 'ابتكار حلول بديلة'],
+              teacherScript: isRemedial ? 'وجّه الطلاب لتأمل المثال الحسي.' : 'اطرح التحدي ودع الطلاب يناقشون في مجموعات.',
+            }
+          : {
+              title: isRemedial ? `Simplified: ${slide?.title || ''}` : `Enrichment: ${slide?.title || ''}`,
+              category: isRemedial ? 'Remedial Support' : 'Gifted Enrichment',
+              layout: 'split',
+              points: isRemedial ? ['Understand the concept step by step', 'Relatable visual example'] : ['Analyze causes and impacts', 'Design an innovative alternative'],
+              teacherScript: isRemedial ? 'Guide students through the concrete example.' : 'Pose the challenge and facilitate group inquiry.',
+            }),
       });
     }
 
-    // Point-level transformation
+    // Point-level transformation (bilingual)
     let prompt = '';
     if (action === 'simplify') {
-      prompt = `أنت خبير تربوي. أعد صياغة النقطة التالية لتبسيطها تماماً للمتعثرين أو صغار السن، بلغة واضحة ومباشرة وموجزة جداً (جملة واحدة قوية)، دون أي مقدمات:
-السياق: درس ${subject} - ${slide?.title || ''}
+      prompt = isAr
+        ? `أنت خبير تربوي. أعد صياغة النقطة التالية لتبسيطها تماماً للمتعثرين أو صغار السن، بلغة عربية واضحة ومباشرة وموجزة (جملة واحدة قوية)، دون أي مقدمات:
+السياق: درس ${safeSubject} - ${slide?.title || ''}
 النقطة الأصلية: "${pointText}"
-أرجع النص المعاد صياغته فقط في سطر واحد بدون علامات تنصيص.`;
+أرجع النص المعاد صياغته فقط في سطر واحد بدون علامات تنصيص.`
+        : `You are an educational specialist. Rewrite the following slide point into one ultra-clear, simple sentence suitable for struggling or younger learners, with no preamble:
+Context: ${safeSubject} - ${slide?.title || ''}
+Original point: "${pointText}"
+Return only the simplified sentence on one line without quotation marks.`;
     } else if (action === 'critical_question') {
-      prompt = `أنت معلم خبير في استراتيجيات التفكير الناقد. حول النقطة التعليمية التالية إلى "سؤال تفكير ناقد واستقصاء صفي" (Higher Order Inquiry Question) يثير النقاش والعصف الذهني:
-السياق: درس ${subject} - ${slide?.title || ''}
+      prompt = isAr
+        ? `أنت معلم خبير في استراتيجيات التفكير الناقد. حوّل النقطة التعليمية التالية إلى "سؤال تفكير ناقد واستقصاء صفي" (Higher Order Inquiry Question) يثير النقاش والعصف الذهني:
+السياق: درس ${safeSubject} - ${slide?.title || ''}
 النقطة الأصلية: "${pointText}"
-أرجع صيغة السؤال فقط في سطر واحد بدون مقدمات ولا علامات تنصيص.`;
+أرجع صيغة السؤال فقط في سطر واحد بدون مقدمات ولا علامات تنصيص.`
+        : `You are an expert in critical thinking pedagogy. Transform the following slide point into one higher-order inquiry question that sparks classroom discussion:
+Context: ${safeSubject} - ${slide?.title || ''}
+Original point: "${pointText}"
+Return only the question on one line without preamble or quotation marks.`;
     } else if (action === 'real_world_example') {
-      prompt = `أنت معلم خبير. اربط النقطة التعليمية التالية بمثال تطبيقي واقعي معاصر من الحياة اليومية أو التكنولوجيا يلمسه الطالب:
-السياق: درس ${subject} - ${slide?.title || ''}
+      prompt = isAr
+        ? `أنت معلم خبير. اربط النقطة التعليمية التالية بمثال تطبيقي واقعي معاصر من الحياة اليومية أو التكنولوجيا يلمسه الطالب:
+السياق: درس ${safeSubject} - ${slide?.title || ''}
 النقطة الأصلية: "${pointText}"
-أرجع النقطة مدمجة مع المثال الواقعي المختصر في سطر واحد دون مقدمات.`;
+أرجع النقطة مدمجة مع المثال الواقعي المختصر في سطر واحد دون مقدمات.`
+        : `You are an expert teacher. Connect the following slide point to a concise, relatable real-world example from everyday life or modern technology:
+Context: ${safeSubject} - ${slide?.title || ''}
+Original point: "${pointText}"
+Return the point paired with the brief real-world example on one line without preamble.`;
     } else {
-      return res.status(400).json({ error: 'إجراء غير مدعوم' });
+      return res.status(400).json({ error: isAr ? 'إجراء غير مدعوم' : 'Unsupported action' });
     }
 
-    const aiResponse = await callGemini(prompt, { fast: true, model: 'gemini-4-hydrogen' });
+    const aiResponse = await callGemini(prompt, { fast: true });
     const transformedText = (aiResponse.text || '').replace(/^["'«»]|["'«»]$/g, '').trim();
 
     return res.status(200).json({

@@ -102,7 +102,24 @@ export function getLessonSettings(): LessonSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return defaultSettings();
-    return JSON.parse(raw) as LessonSettings;
+    const parsed = JSON.parse(raw) as LessonSettings;
+    // Only restore reusable teacher profile defaults; never leak old task-specific topics, prompts, or passages across studios
+    return {
+      ...defaultSettings(),
+      subject: parsed.subject || '',
+      grade: parsed.grade || '',
+      duration: parsed.duration || '45 دقيقة',
+      studentLevel: parsed.studentLevel || 'متوسط',
+      teacherName: parsed.teacherName || '',
+      contentLanguage: parsed.contentLanguage || 'ar',
+      institution: parsed.institution || 'sahlah',
+      lmsTarget: parsed.lmsTarget || 'sahlah_cypher',
+      lessonTitle: '',
+      teacherPrompt: '',
+      sourceText: '',
+      customStandards: '',
+      selectedSubCriteria: [],
+    };
   } catch {
     return defaultSettings();
   }
@@ -110,7 +127,18 @@ export function getLessonSettings(): LessonSettings {
 
 export function saveLessonSettings(settings: LessonSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    // Persist only reusable teacher defaults — never save per-task topic/prompt/sourceText that could hijack future requests
+    const reusableDefaults: Partial<LessonSettings> = {
+      subject: settings.subject,
+      grade: settings.grade,
+      duration: settings.duration,
+      studentLevel: settings.studentLevel,
+      teacherName: settings.teacherName,
+      contentLanguage: settings.contentLanguage,
+      institution: settings.institution,
+      lmsTarget: settings.lmsTarget,
+    };
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(reusableDefaults));
   } catch (err) {
     console.warn('Error saving settings to localStorage:', err);
   }
@@ -126,6 +154,10 @@ function defaultSettings(): LessonSettings {
     lessonTitle: '',
     contentLanguage: 'ar',
     institution: 'sahlah',
+    teacherPrompt: '',
+    sourceText: '',
+    customStandards: '',
+    selectedSubCriteria: [],
   };
 }
 

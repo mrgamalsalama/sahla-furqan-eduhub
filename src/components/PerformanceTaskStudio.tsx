@@ -117,21 +117,40 @@ export default function PerformanceTaskStudio({
     setLoading(true);
     setError(null);
 
+    const matchedSubject = SUBJECT_OPTIONS.find((opt) => opt.id === subject);
+    const resolvedSubject = matchedSubject ? (isAr ? matchedSubject.ar : matchedSubject.en) : subject;
+    const deliverableLabelsAr: Record<string, string> = {
+      prototype: 'نموذج أولي / مجسم / منتج تطبيقي',
+      campaign: 'حملة توعوية رقمية وملصقات ومحتوى',
+      advisory_report: 'تقرير استشاري ودراسة حالة وتوصيات',
+      scientific_inquiry: 'بحث علمي ميداني وتجربة موثقة',
+      multimedia: 'بودكاست / فيلم وثائقي / معرض تفاعلي',
+    };
+    const deliverableLabelsEn: Record<string, string> = {
+      prototype: 'Working Prototype / Model',
+      campaign: 'Awareness Campaign & Media',
+      advisory_report: 'Advisory Case Study Report',
+      scientific_inquiry: 'Field Investigation & Experiment',
+      multimedia: 'Podcast / Documentary / Exhibit',
+    };
+    const resolvedDeliverable = (isAr ? deliverableLabelsAr : deliverableLabelsEn)[deliverableType] || deliverableType;
+    const activeLang: ContentLang = isAr ? 'ar' : 'en';
+
     const settings: LessonSettings = {
-      subject,
+      subject: resolvedSubject,
       grade,
       duration,
       studentLevel: isAr ? 'مستويات متفاوتة' : 'Mixed levels',
       teacherName: teacherName || (isAr ? 'المعلم الفاضل' : 'Teacher'),
       lessonTitle: projectTopic,
-      contentLanguage,
+      contentLanguage: activeLang,
       institution,
       teacherPrompt,
       performanceTaskSettings: {
         projectTopic,
         duration,
         teamFormat,
-        deliverableType,
+        deliverableType: resolvedDeliverable as any,
         graspsGoal: graspsGoal || undefined,
         graspsRole: graspsRole || undefined,
         graspsAudience: graspsAudience || undefined,
